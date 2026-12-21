@@ -21,6 +21,7 @@ test:go:
     - export DEBIAN_FRONTEND=noninteractive
     - apt-get update && apt-get install -y --no-install-recommends libgtk-3-dev libwebkit2gtk-4.1-dev pkg-config
   script:
+    - mkdir -p frontend/dist && touch frontend/dist/.gitkeep
     - go vet -tags webkit2_41 ./...
     - CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go vet ./...
     - go test -tags webkit2_41 -count=1 -run TestBuildUpdatedHostsContent ./...
@@ -101,8 +102,8 @@ build:linux:
     - export PATH="/usr/local/go/bin:/root/go/bin:${PATH}"
     - read -r APP_VERSION APP_BUILD < <(./scripts/bump-build.sh --no-bump)
     - PKG_VERSION="${CI_COMMIT_TAG#v}"
-    - go vet -tags webkit2_41 ./...
     - wails build -tags webkit2_41 -o SkyCurrent-linux-amd64 -ldflags "-X main.appVersion=${APP_VERSION} -X main.appBuild=${APP_BUILD}"
+    - go vet -tags webkit2_41 ./...
     - mkdir -p dist/SkyCurrent-linux-amd64
     - cp build/bin/SkyCurrent-linux-amd64 dist/SkyCurrent-linux-amd64/SkyCurrent-linux-amd64
     - cp build/linux/skycurrent.desktop dist/SkyCurrent-linux-amd64/skycurrent.desktop

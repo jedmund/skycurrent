@@ -1260,7 +1260,6 @@ function renderInspector() {
     ? renderLiveSparkline(state.liveSamples, baseMs)
     : renderStaticChart(sel.samples ?? [], baseMs, tier === 'fast');
 
-  const activeHere = activeBrowsersForIP(sel.ip);
   const isCustomIP = state.customIPs.includes(sel.ip);
   const alertHere = state.routeAlert && state.routeAlert.ip === sel.ip ? state.routeAlert : null;
 
@@ -1274,24 +1273,10 @@ function renderInspector() {
     `
     : '';
 
-  const activeBannerHtml =
-    activeHere.length > 0
-      ? `
-        <div class="active-route-banner">
-          <div class="active-route-row">
-            ${activeHere
-              .map((b) => {
-                const icon = getBrowserIconUrl(b);
-                return icon ? `<img src="${escapeHtml(icon)}" alt="" />` : '';
-              })
-              .join('')}
-            <span><strong>${escapeHtml(activeHere.map((b) => b.name).join(', '))}</strong> routed here</span>
-          </div>
-        </div>
-      `
-      : '';
-
   const defaultIconUrl = defaultBrowser ? getBrowserIconUrl(defaultBrowser) : '';
+  const isDefaultRoutedHere = Boolean(
+    defaultBrowser && state.activeRoutes.some((r) => r.browser?.id === defaultBrowser.id && r.ip === sel.ip)
+  );
   const otherBrowsers = defaultBrowser
     ? browsers.filter((b) => b.id !== defaultBrowser.id)
     : browsers;
@@ -1305,14 +1290,19 @@ function renderInspector() {
             class="launch-main-btn ${showLaunchMenu ? '' : 'solo'}"
             id="launch-browser-btn"
             type="button"
-            title="Launch ${escapeHtml(defaultBrowser.name)} using your default profile routed to ${escapeHtml(sel.ip)}"
+            ${isDefaultRoutedHere ? 'disabled' : ''}
+            title="${
+              isDefaultRoutedHere
+                ? `${escapeHtml(defaultBrowser.name)} is already routed to ${escapeHtml(sel.ip)}`
+                : `Launch ${escapeHtml(defaultBrowser.name)} using your default profile routed to ${escapeHtml(sel.ip)}`
+            }"
           >
             ${
               defaultIconUrl
                 ? `<img class="browser-icon-16" src="${escapeHtml(defaultIconUrl)}" alt="" />`
                 : ICONS.launch
             }
-            <span>Launch in ${escapeHtml(defaultBrowser.name)}</span>
+            <span>${isDefaultRoutedHere ? 'Routed here' : `Launch in ${escapeHtml(defaultBrowser.name)}`}</span>
           </button>
           ${
             showLaunchMenu
@@ -1331,10 +1321,19 @@ function renderInspector() {
                   ${otherBrowsers
                     .map((b) => {
                       const icon = getBrowserIconUrl(b);
+                      const otherRoutedHere = state.activeRoutes.some(
+                        (r) => r.browser?.id === b.id && r.ip === sel.ip
+                      );
                       return `
-                        <button class="flyout-item" data-launch-browser="${escapeHtml(b.id)}" type="button" role="menuitem">
+                        <button
+                          class="flyout-item"
+                          data-launch-browser="${escapeHtml(b.id)}"
+                          type="button"
+                          role="menuitem"
+                          ${otherRoutedHere ? 'disabled' : ''}
+                        >
                           ${icon ? `<img class="browser-icon-16" src="${escapeHtml(icon)}" alt="" />` : ICONS.launch}
-                          <span>Open in ${escapeHtml(b.name)}</span>
+                          <span>${otherRoutedHere ? `${escapeHtml(b.name)} (Routed here)` : `Open in ${escapeHtml(b.name)}`}</span>
                         </button>
                       `;
                     })
@@ -1436,7 +1435,6 @@ function renderInspector() {
       </div>
 
       ${alertBannerHtml}
-      ${activeBannerHtml}
 
       ${
         !sel.error

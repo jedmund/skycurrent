@@ -1168,12 +1168,28 @@ table.fluent-table {
   border-radius: var(--radius-control);
 }
 
-.launch-main-btn:hover {
+.launch-main-btn:hover:not(:disabled) {
   background: var(--accent-hover);
 }
 
-.launch-main-btn:active {
+.launch-main-btn:active:not(:disabled) {
   background: var(--accent-active);
+}
+
+.launch-main-btn:disabled {
+  background: var(--control-bg);
+  color: var(--text-secondary);
+  border: 1px solid var(--stroke-control);
+  border-right: none;
+  cursor: default;
+}
+
+.launch-main-btn.solo:disabled {
+  border-right: 1px solid var(--stroke-control);
+}
+
+.launch-main-btn:disabled img {
+  opacity: 0.72;
 }
 
 .launch-main-btn span {

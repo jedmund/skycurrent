@@ -84,12 +84,6 @@ struct InspectorView: View {
                     if let alert = store.routeAlert, alert.ip == sel.ip {
                         routeAlertBanner(alert)
                     }
-
-                    // Show active browser sessions currently routed to this IP
-                    let activeHere = store.activeBrowsers(for: sel.ip)
-                    if !activeHere.isEmpty {
-                        activeBrowsersCard(activeHere)
-                    }
                 }
                 .padding(16)
             }
@@ -460,38 +454,12 @@ struct InspectorView: View {
         .background(color.opacity(colorScheme == .dark ? 0.16 : 0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
-    private func activeBrowsersCard(_ activeBrowsers: [BrowserApp]) -> some View {
-        HStack(spacing: 8) {
-            HStack(spacing: 4) {
-                ForEach(activeBrowsers) { b in
-                    Image(nsImage: b.icon)
-                        .resizable()
-                        .interpolation(.high)
-                        .frame(width: 16, height: 16)
-                }
-            }
-
-            let names = activeBrowsers.map(\.name).joined(separator: ", ")
-            Text("\(names) routed here")
-                .font(.caption.weight(.medium))
-                .foregroundStyle(.primary)
-
-            Spacer()
-
-            Circle()
-                .fill(windAccentColor)
-                .frame(width: 6, height: 6)
-        }
-        .padding(.horizontal, 11)
-        .padding(.vertical, 9)
-        .background(windAccentColor.opacity(colorScheme == .dark ? 0.12 : 0.1), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-    }
-
     @ViewBuilder
     private var browserLaunchControl: some View {
         if let browser = store.defaultBrowser, let ip = store.selectedIP {
             let others = store.alternateBrowsers
             let activeRoutes = store.sortedActiveRoutes
+            let isDefaultRoutedHere = store.activeBrowserRoutes[browser.id]?.ip == ip
             GlassEffectContainer(spacing: 8) {
                 HStack(spacing: 6) {
                     Button {
@@ -502,7 +470,7 @@ struct InspectorView: View {
                                 .resizable()
                                 .interpolation(.high)
                                 .frame(width: 18, height: 18)
-                            Text("Launch in \(browser.name)")
+                            Text(isDefaultRoutedHere ? "Routed here" : "Launch in \(browser.name)")
                                 .fontWeight(.semibold)
                         }
                         .frame(maxWidth: .infinity)
@@ -510,20 +478,27 @@ struct InspectorView: View {
                     }
                     .buttonStyle(.glassProminent)
                     .controlSize(.large)
-                    .help("Launches your default \(browser.name) profile routed to this edge IP")
+                    .disabled(isDefaultRoutedHere)
+                    .help(
+                        isDefaultRoutedHere
+                            ? "\(browser.name) is already routed to this edge IP"
+                            : "Launches your default \(browser.name) profile routed to this edge IP"
+                    )
 
                     if !others.isEmpty || !activeRoutes.isEmpty {
                         Menu {
                             ForEach(others) { other in
+                                let otherRoutedHere = store.activeBrowserRoutes[other.id]?.ip == ip
                                 Button {
                                     store.requestLaunchBrowser(other, ip: ip)
                                 } label: {
                                     Label {
-                                        Text("Open in \(other.name)")
+                                        Text(otherRoutedHere ? "\(other.name) (Routed here)" : "Open in \(other.name)")
                                     } icon: {
                                         Image(nsImage: other.menuIcon)
                                     }
                                 }
+                                .disabled(otherRoutedHere)
                             }
 
                             if !others.isEmpty && !activeRoutes.isEmpty {

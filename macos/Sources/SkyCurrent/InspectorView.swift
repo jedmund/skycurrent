@@ -80,6 +80,11 @@ struct InspectorView: View {
                     // Plain-English DNS Takeaway
                     dnsTakeawayCard(for: sel)
 
+                    // Show route health alert if this IP is degraded or unreachable
+                    if let alert = store.routeAlert, alert.ip == sel.ip {
+                        routeAlertBanner(alert)
+                    }
+
                     // Show active browser sessions currently routed to this IP
                     let activeHere = store.activeBrowsers(for: sel.ip)
                     if !activeHere.isEmpty {
@@ -150,7 +155,7 @@ struct InspectorView: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                 Spacer()
-                Text(sel.originVerified ? "AWS JP verified" : "HTTP \(sel.statusCode)")
+                Text(sel.originVerified ? (sel.location.isEmpty ? "AWS JP verified" : "\(sel.location) · AWS JP") : "HTTP \(sel.statusCode)")
                     .font(.caption)
                     .foregroundStyle(.tertiary)
             }
@@ -397,6 +402,30 @@ struct InspectorView: View {
             }
         }
         return (try? AttributedString(markdown: raw)) ?? AttributedString(raw)
+    }
+
+    private func routeAlertBanner(_ alert: RouteHealthAlert) -> some View {
+        let color: Color = alert.severity == .critical ? .red : .orange
+        return HStack(spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.caption)
+                .foregroundStyle(color)
+            Text(alert.message)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.primary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
+            if alert.isHostsPin {
+                Button("Unpin") {
+                    store.unpinHosts()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
+            }
+        }
+        .padding(.horizontal, 11)
+        .padding(.vertical, 9)
+        .background(color.opacity(colorScheme == .dark ? 0.16 : 0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     private func activeBrowsersCard(_ activeBrowsers: [BrowserApp]) -> some View {

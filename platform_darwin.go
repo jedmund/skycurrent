@@ -172,15 +172,18 @@ func quitBrowserGracefully(browser BrowserInfo) error {
 	return fmt.Errorf("%s did not exit in time; please close it and try again", browser.Name)
 }
 
-func launchBrowserWithPoP(browser BrowserInfo, ip string) error {
+func launchBrowserWithPoP(browser BrowserInfo, ip string, hideFlagBanner bool) error {
 	appBundle := appBundleFromPath(browser.Path)
-	cmd := exec.Command(
-		"open",
+	args := []string{
 		"-a", appBundle,
 		"--args",
 		fmt.Sprintf("--host-resolver-rules=MAP %s %s", TargetHost, ip),
-		"https://"+TargetHost,
-	)
+	}
+	if hideFlagBanner {
+		args = append(args, "--test-type")
+	}
+	args = append(args, "https://"+TargetHost)
+	cmd := exec.Command("open", args...)
 	return cmd.Start()
 }
 
@@ -189,5 +192,21 @@ func detectActiveBrowserRoutes(_ []BrowserInfo) map[string]ActiveBrowserRoute {
 }
 
 func supportsWindowsMica() bool {
+	return false
+}
+
+func getWindowsAccentColor() string {
+	return ""
+}
+
+func isLaunchAtLoginEnabled() bool {
+	return false
+}
+
+func setLaunchAtLogin(_ bool) error {
+	return nil
+}
+
+func maybeRunElevatedHelper() bool {
 	return false
 }

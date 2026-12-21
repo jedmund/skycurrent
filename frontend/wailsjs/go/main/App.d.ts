@@ -16,11 +16,17 @@ export function PinIP(arg1:string):Promise<string>;
 
 export function QuitApp():Promise<void>;
 
+export function RemoveCustomIP(arg1:string):Promise<Array<string>>;
+
 export function RetestIP(arg1:string,arg2:Array<string>,arg3:boolean):Promise<main.ProbeResult>;
 
 export function RunScan():Promise<main.ScanSummary>;
 
 export function SetDefaultBrowser(arg1:string):Promise<void>;
+
+export function SetHideFlagBanner(arg1:boolean):Promise<void>;
+
+export function SetLaunchAtLogin(arg1:boolean):Promise<void>;
 
 export function StartLiveMonitor(arg1:string):Promise<void>;
 

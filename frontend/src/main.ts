@@ -12,9 +12,12 @@ import {
   LaunchBrowser,
   PinIP,
   QuitApp,
+  RemoveCustomIP,
   RetestIP,
   RunScan,
   SetDefaultBrowser,
+  SetHideFlagBanner,
+  SetLaunchAtLogin,
   StartLiveMonitor,
   StopLiveMonitor,
   UnpinIP,
@@ -46,6 +49,10 @@ interface AppState {
   baseline: main.BaselineResult | null;
   results: main.ProbeResult[];
   activeRoutes: main.ActiveBrowserRoute[];
+  routeAlert: main.RouteHealthAlert | null;
+  customIPs: string[];
+  hideFlagBanner: boolean;
+  launchAtLogin: boolean;
   selectedIP: string | null;
   userPickedIP: boolean;
   defaultBrowserId: string;
@@ -111,6 +118,8 @@ const ICONS = {
   chevronDown: `<svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>`,
   chevronUp: `<svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="18 15 12 9 6 15"/></svg>`,
   x: `<svg class="ico" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
+  warn: `<svg class="ico" viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
+  trash: `<svg class="ico" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>`,
 };
 
 const state: AppState = {
@@ -118,6 +127,10 @@ const state: AppState = {
   baseline: null,
   results: [],
   activeRoutes: [],
+  routeAlert: null,
+  customIPs: [],
+  hideFlagBanner: false,
+  launchAtLogin: false,
   selectedIP: null,
   userPickedIP: false,
   defaultBrowserId: '',
@@ -160,6 +173,68 @@ function setStatus(text: string, tone: 'neutral' | 'good' | 'bad' = 'neutral', a
       renderStatusStrip();
     }, autoResetMs);
   }
+}
+
+function applyWindowsAccentColor(hex: string) {
+  if (!hex || !/^#[0-9a-fA-F]{6}$/.test(hex)) return;
+  const r = parseInt(hex.slice(1, 3), 16) / 255;
+  const g = parseInt(hex.slice(3, 5), 16) / 255;
+  const b = parseInt(hex.slice(5, 7), 16) / 255;
+
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  let h = 0;
+  let s = 0;
+  const l = (max + min) / 2;
+  if (max !== min) {
+    const d = max - min;
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    switch (max) {
+      case r: h = (g - b) / d + (g < b ? 6 : 0); break;
+      case g: h = (b - r) / d + 2; break;
+      case b: h = (r - g) / d + 4; break;
+    }
+    h *= 60;
+  }
+
+  const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const targetL = isDark ? Math.max(l, 0.65) : Math.min(l, 0.40);
+  const hoverL = isDark ? Math.max(targetL - 0.05, 0.52) : Math.min(targetL + 0.06, 0.48);
+  const activeL = isDark ? Math.max(targetL - 0.1, 0.46) : Math.min(targetL + 0.11, 0.54);
+
+  const hslToHex = (hue: number, sat: number, lig: number) => {
+    const c = (1 - Math.abs(2 * lig - 1)) * sat;
+    const x = c * (1 - Math.abs(((hue / 60) % 2) - 1));
+    const m = lig - c / 2;
+    let r1 = 0, g1 = 0, b1 = 0;
+    if (hue < 60) [r1, g1, b1] = [c, x, 0];
+    else if (hue < 120) [r1, g1, b1] = [x, c, 0];
+    else if (hue < 180) [r1, g1, b1] = [0, c, x];
+    else if (hue < 240) [r1, g1, b1] = [0, x, c];
+    else if (hue < 300) [r1, g1, b1] = [x, 0, c];
+    else [r1, g1, b1] = [c, 0, x];
+    const toByte = (v: number) => Math.round(Math.max(0, Math.min(255, (v + m) * 255)));
+    const rr = toByte(r1), gg = toByte(g1), bb = toByte(b1);
+    return {
+      hex: `#${rr.toString(16).padStart(2, '0')}${gg.toString(16).padStart(2, '0')}${bb.toString(16).padStart(2, '0')}`,
+      r: rr,
+      g: gg,
+      b: bb,
+    };
+  };
+
+  const base = hslToHex(h, s, targetL);
+  const hover = hslToHex(h, s, hoverL);
+  const active = hslToHex(h, s, activeL);
+  const luminance = (0.299 * base.r + 0.587 * base.g + 0.114 * base.b) / 255;
+
+  const root = document.documentElement.style;
+  root.setProperty('--accent', base.hex);
+  root.setProperty('--accent-hover', hover.hex);
+  root.setProperty('--accent-active', active.hex);
+  root.setProperty('--accent-text', luminance > 0.58 ? '#000000' : '#ffffff');
+  root.setProperty('--accent-soft', `rgba(${base.r}, ${base.g}, ${base.b}, ${isDark ? 0.16 : 0.12})`);
+  root.setProperty('--accent-divider', luminance > 0.58 ? 'rgba(0, 0, 0, 0.18)' : 'rgba(255, 255, 255, 0.22)');
 }
 
 function escapeHtml(str: string): string {
@@ -477,11 +552,12 @@ function mountShell() {
             <div class="table-scroll">
               <table class="fluent-table">
                 <colgroup>
-                  <col style="width: 31%" />
-                  <col style="width: 23%" />
+                  <col style="width: 26%" />
+                  <col style="width: 17%" />
+                  <col style="width: 17%" />
+                  <col style="width: 12%" />
                   <col style="width: 14%" />
-                  <col style="width: 16%" />
-                  <col style="width: 16%" />
+                  <col style="width: 14%" />
                 </colgroup>
                 <thead id="table-head"></thead>
                 <tbody id="pop-tbody"></tbody>
@@ -830,6 +906,7 @@ function renderTableHead() {
   thead.innerHTML = `
     <tr>
       <th>Akamai Edge</th>
+      <th>Location</th>
       <th>Resolver</th>
       <th class="num">
         <button class="sort-btn ${state.sortKey === 'edgePingMs' ? 'active' : ''}" data-sort="edgePingMs" type="button">
@@ -879,8 +956,9 @@ function renderTable() {
         .map(
           (_, idx) => `
           <tr>
-            <td><span class="bone" style="width:${112 + (idx % 3) * 14}px"></span></td>
-            <td><span class="bone" style="width:${74 + (idx % 2) * 24}px"></span></td>
+            <td><span class="bone" style="width:${106 + (idx % 3) * 14}px"></span></td>
+            <td><span class="bone" style="width:${68 + (idx % 2) * 20}px"></span></td>
+            <td><span class="bone" style="width:${70 + (idx % 2) * 18}px"></span></td>
             <td class="num"><span class="bone" style="width:42px"></span></td>
             <td class="num"><span class="bone" style="width:58px"></span></td>
             <td class="num"><span class="bone" style="width:52px"></span></td>
@@ -891,7 +969,7 @@ function renderTable() {
     } else {
       tbody.innerHTML = `
         <tr>
-          <td colspan="5" style="text-align:center; padding:56px 24px; height:auto; border-bottom:none;">
+          <td colspan="6" style="text-align:center; padding:56px 24px; height:auto; border-bottom:none;">
             <div style="font-weight:600; color:var(--text-primary); margin-bottom:4px;">No Akamai PoPs scanned yet</div>
             <div class="muted">Click Scan to compare Akamai edge routes to AWS Japan.</div>
           </td>
@@ -951,6 +1029,9 @@ function renderTable() {
               ${browserIconsHtml}
               ${badgeHtml}
             </div>
+          </td>
+          <td>
+            <span class="via-text">${escapeHtml(r.location || '—')}</span>
           </td>
           <td>
             <span class="via-text" title="${escapeHtml((r.sources ?? []).join(', '))}">${escapeHtml(viaLabel)}</span>
@@ -1021,6 +1102,21 @@ function renderStatusStrip() {
 
   const chunks: string[] = [];
 
+  if (state.routeAlert) {
+    const crit = state.routeAlert.severity === 'critical';
+    chunks.push(`
+      <button
+        class="alert-pill ${crit ? 'critical' : ''}"
+        id="route-alert-pill"
+        type="button"
+        title="${escapeHtml(state.routeAlert.message)}"
+      >
+        ${ICONS.warn}
+        <span>${escapeHtml(state.routeAlert.message)}</span>
+      </button>
+    `);
+  }
+
   if (state.activeRoutes.length > 0) {
     const first = state.activeRoutes[0];
     const iconUrl = getBrowserIconUrl(first.browser);
@@ -1054,6 +1150,12 @@ function renderStatusStrip() {
   }
 
   pillsEl.innerHTML = chunks.join('');
+
+  document.getElementById('route-alert-pill')?.addEventListener('click', () => {
+    if (state.routeAlert) {
+      void selectRow(state.routeAlert.ip, true);
+    }
+  });
 
   document.getElementById('active-route-pill')?.addEventListener('click', () => {
     const first = state.activeRoutes[0];
@@ -1134,6 +1236,19 @@ function renderInspector() {
     : renderStaticChart(sel.samples ?? [], baseMs, tier === 'fast');
 
   const activeHere = activeBrowsersForIP(sel.ip);
+  const isCustomIP = state.customIPs.includes(sel.ip);
+  const alertHere = state.routeAlert && state.routeAlert.ip === sel.ip ? state.routeAlert : null;
+
+  const alertBannerHtml = alertHere
+    ? `
+      <div class="alert-banner ${alertHere.severity === 'critical' ? 'critical' : ''}">
+        ${ICONS.warn}
+        <span>${escapeHtml(alertHere.message)}</span>
+        ${alertHere.isHostsPin ? `<button id="alert-unpin-btn" type="button">Unpin</button>` : ''}
+      </div>
+    `
+    : '';
+
   const activeBannerHtml =
     activeHere.length > 0
       ? `
@@ -1263,6 +1378,17 @@ function renderInspector() {
             ${isPinned ? ICONS.x : ICONS.pin}
             <span>${isPinned ? 'Remove Hosts Pin' : 'Pin to Hosts File…'}</span>
           </button>
+          ${
+            isCustomIP
+              ? `
+                <div class="flyout-sep"></div>
+                <button class="flyout-item danger" id="remove-custom-btn" type="button" role="menuitem">
+                  ${ICONS.trash}
+                  <span>Remove Custom IP</span>
+                </button>
+              `
+              : ''
+          }
         </div>
       </div>
     </div>
@@ -1273,6 +1399,7 @@ function renderInspector() {
         <div class="hero-sub">${heroSubHtml}</div>
       </div>
 
+      ${alertBannerHtml}
       ${activeBannerHtml}
 
       ${
@@ -1281,7 +1408,7 @@ function renderInspector() {
         <div class="section-card">
           <div class="section-cap">
             <span>Route Breakdown</span>
-            <span>${sel.originVerified ? 'AWS JP verified' : `HTTP ${sel.statusCode}`}</span>
+            <span>${sel.originVerified ? escapeHtml(sel.location ? `${sel.location} · AWS JP` : 'AWS JP verified') : `HTTP ${sel.statusCode}`}</span>
           </div>
           <div class="hop-track-wrap" title="Vertical tick = AWS Tokyo direct floor (${fmtMs(baseMs)})">
             <div class="hop-track">
@@ -1334,6 +1461,16 @@ function renderInspector() {
     document.getElementById('more-flyout')?.classList.remove('open');
     if (isPinned) void handleUnpin();
     else void handlePin(sel.ip);
+  });
+
+  document.getElementById('alert-unpin-btn')?.addEventListener('click', () => {
+    void handleUnpin();
+  });
+
+  document.getElementById('remove-custom-btn')?.addEventListener('click', () => {
+    state.moreMenuOpen = false;
+    document.getElementById('more-flyout')?.classList.remove('open');
+    void handleRemoveCustomIP(sel.ip);
   });
 
   document.getElementById('launch-browser-btn')?.addEventListener('click', () => {
@@ -1437,14 +1574,63 @@ function renderSettingsDialog() {
       `
       : `<div class="settings-empty">No browsers are currently running with a SkyCurrent PoP override.</div>`;
 
+  const customIpsHtml =
+    state.customIPs.length > 0
+      ? `
+        <div class="dialog-section">
+          <div class="dialog-section-label">Saved Custom IPs</div>
+          <div class="settings-routes-list">
+            ${state.customIPs
+              .map(
+                (ip) => `
+                  <div class="settings-route-row">
+                    <code style="margin-left:0;color:var(--text-primary);">${escapeHtml(ip)}</code>
+                    <button class="icon-remove-btn" data-remove-custom-ip="${escapeHtml(ip)}" type="button" title="Remove ${escapeHtml(ip)}">
+                      ${ICONS.trash}
+                    </button>
+                  </div>
+                `
+              )
+              .join('')}
+          </div>
+        </div>
+      `
+      : '';
+
   body.innerHTML = `
     <h2 class="dialog-title" id="settings-dialog-title">Settings</h2>
+
+    <div class="dialog-section">
+      <div class="dialog-section-label">General</div>
+      <label class="fluent-toggle-row">
+        <span class="fluent-toggle-label">
+          <span>Launch at Windows startup</span>
+          <span class="fluent-toggle-sub">Starts quietly in the System Tray when you sign in.</span>
+        </span>
+        <span class="fluent-switch">
+          <input type="checkbox" id="toggle-launch-login" ${state.launchAtLogin ? 'checked' : ''} />
+          <span class="fluent-switch-track"></span>
+        </span>
+      </label>
+    </div>
 
     <div class="dialog-section">
       <div class="dialog-section-label">Default Browser</div>
       <div class="settings-browser-list">${browserChoicesHtml}</div>
       <p class="dialog-desc">Shown on the primary Launch button. Use the dropdown arrow next to Launch to open a PoP in another browser without changing your default.</p>
+      <label class="fluent-toggle-row">
+        <span class="fluent-toggle-label">
+          <span>Hide Chromium flag warning banner</span>
+          <span class="fluent-toggle-sub">Adds <code>--test-type</code> to hide the "unsupported command-line flag" bar. Best for a dedicated Granblue browser.</span>
+        </span>
+        <span class="fluent-switch">
+          <input type="checkbox" id="toggle-hide-banner" ${state.hideFlagBanner ? 'checked' : ''} />
+          <span class="fluent-switch-track"></span>
+        </span>
+      </label>
     </div>
+
+    ${customIpsHtml}
 
     <div class="dialog-section">
       <div class="dialog-section-label">Active Browser Routes</div>
@@ -1463,6 +1649,29 @@ function renderSettingsDialog() {
         renderSettingsDialog();
         renderInspector();
       }
+    });
+  });
+
+  document.getElementById('toggle-launch-login')?.addEventListener('change', (e) => {
+    const checked = (e.target as HTMLInputElement).checked;
+    state.launchAtLogin = checked;
+    SetLaunchAtLogin(checked).catch((err) => {
+      state.launchAtLogin = !checked;
+      renderSettingsDialog();
+      setStatus(`Could not update startup setting: ${String(err)}`, 'bad', 4500);
+    });
+  });
+
+  document.getElementById('toggle-hide-banner')?.addEventListener('change', (e) => {
+    const checked = (e.target as HTMLInputElement).checked;
+    state.hideFlagBanner = checked;
+    void SetHideFlagBanner(checked);
+  });
+
+  body.querySelectorAll<HTMLButtonElement>('[data-remove-custom-ip]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const ip = btn.dataset.removeCustomIp;
+      if (ip) void handleRemoveCustomIP(ip);
     });
   });
 }
@@ -1571,6 +1780,9 @@ async function handleAddCustomIP() {
     state.results = exists
       ? state.results.map((r) => (r.ip === res.ip ? res : r))
       : [...state.results, res];
+    if (!state.customIPs.includes(res.ip)) {
+      state.customIPs = [...state.customIPs, res.ip];
+    }
     state.selectedIP = res.ip;
     state.userPickedIP = true;
     state.inspectorOpen = true;
@@ -1587,6 +1799,27 @@ async function handleAddCustomIP() {
   } finally {
     state.customBusy = false;
     renderCustomDialog();
+  }
+}
+
+async function handleRemoveCustomIP(ip: string) {
+  try {
+    const updated = await RemoveCustomIP(ip);
+    state.customIPs = updated ?? [];
+    const existing = state.results.find((r) => r.ip === ip);
+    if (existing) {
+      const remaining = (existing.sources ?? []).filter((s) => s !== 'Custom');
+      if (remaining.length === 0 && state.env?.pinnedIp !== ip && activeBrowsersForIP(ip).length === 0) {
+        state.results = state.results.filter((r) => r.ip !== ip);
+        if (state.selectedIP === ip) {
+          state.selectedIP = getBestResult()?.ip ?? state.results[0]?.ip ?? null;
+        }
+      }
+    }
+    setStatus(`Removed custom IP ${ip}`, 'neutral', 3500);
+    renderAll();
+  } catch (err) {
+    setStatus(`Could not remove ${ip}: ${String(err)}`, 'bad', 4000);
   }
 }
 
@@ -1711,6 +1944,29 @@ async function bootstrap() {
     renderInspector();
   });
 
+  EventsOn('scan:locations', (locMap: Record<string, string>) => {
+    if (!locMap) return;
+    let changed = false;
+    state.results = state.results.map((r) => {
+      const loc = locMap[r.ip];
+      if (loc && r.location !== loc) {
+        changed = true;
+        return { ...r, location: loc } as main.ProbeResult;
+      }
+      return r;
+    });
+    if (changed) {
+      renderTable();
+      renderInspector();
+    }
+  });
+
+  EventsOn('route:alert', (alert: main.RouteHealthAlert | null) => {
+    state.routeAlert = alert ?? null;
+    renderStatusStrip();
+    renderInspector();
+  });
+
   EventsOn('menu:scan', () => {
     void triggerScan();
   });
@@ -1724,8 +1980,18 @@ async function bootstrap() {
     state.env = env;
     document.documentElement.dataset.platform = env.platform || 'windows';
     document.documentElement.dataset.mica = env.supportsMica ? 'true' : 'false';
+    if (env.accentColor) {
+      applyWindowsAccentColor(env.accentColor);
+      window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+        if (state.env?.accentColor) applyWindowsAccentColor(state.env.accentColor);
+      });
+    }
     state.defaultBrowserId = env.defaultBrowserId || env.browsers?.[0]?.id || '';
+    state.customIPs = env.customIps ?? [];
+    state.hideFlagBanner = Boolean(env.hideFlagBanner);
+    state.launchAtLogin = Boolean(env.launchAtLogin);
     state.activeRoutes = env.activeRoutes ?? [];
+    state.routeAlert = env.routeAlert ?? null;
     renderAll();
     void triggerScan();
   } catch (err) {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"embed"
+	"os"
 	"runtime"
 
 	"github.com/wailsapp/wails/v2"
@@ -46,6 +47,18 @@ func buildAppMenu(app *App) *menu.Menu {
 }
 
 func main() {
+	if maybeRunElevatedHelper() {
+		return
+	}
+
+	startHidden := false
+	for _, arg := range os.Args[1:] {
+		if arg == "--minimized" {
+			startHidden = true
+			break
+		}
+	}
+
 	app := NewApp()
 	winMica := supportsWindowsMica()
 	bg := &options.RGBA{R: 243, G: 243, B: 243, A: 255}
@@ -54,12 +67,13 @@ func main() {
 	}
 
 	err := wails.Run(&options.App{
-		Title:     "SkyCurrent",
-		Width:     1040,
-		Height:    640,
-		MinWidth:  820,
-		MinHeight: 520,
-		Menu:      buildAppMenu(app),
+		Title:       "SkyCurrent",
+		Width:       1040,
+		Height:      640,
+		MinWidth:    820,
+		MinHeight:   520,
+		StartHidden: startHidden,
+		Menu:        buildAppMenu(app),
 		AssetServer: &assetserver.Options{
 			Assets: assets,
 		},

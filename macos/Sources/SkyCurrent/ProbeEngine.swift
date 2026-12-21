@@ -531,6 +531,71 @@ enum ProbeEngine {
         }
     }
 
+    // MARK: - PoP Geolocation (Batch HTTPS via GeoJS)
+
+    static func lookupLocations(ips: [String]) async -> [String: String] {
+        let valid = Array(Set(ips.filter { isValidIPv4($0) })).sorted()
+        guard !valid.isEmpty else { return [:] }
+
+        let joined = valid.joined(separator: ",")
+        guard let url = URL(string: "https://get.geojs.io/v1/ip/geo.json?ip=\(joined)") else {
+            return [:]
+        }
+
+        struct GeoEntry: Decodable {
+            let ip: String?
+            let city: String?
+            let region: String?
+            let country_code: String?
+            let country: String?
+        }
+
+        var req = URLRequest(url: url, timeoutInterval: 4.5)
+        req.setValue("SkyCurrent/1.0", forHTTPHeaderField: "User-Agent")
+
+        do {
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            guard let http = resp as? HTTPURLResponse, http.statusCode == 200 else { return [:] }
+
+            let entries: [GeoEntry]
+            if let list = try? JSONDecoder().decode([GeoEntry].self, from: data) {
+                entries = list
+            } else if let single = try? JSONDecoder().decode(GeoEntry.self, from: data) {
+                entries = [single]
+            } else {
+                return [:]
+            }
+
+            var out: [String: String] = [:]
+            for e in entries {
+                guard let ip = e.ip, !ip.isEmpty else { continue }
+                let city = (e.city ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                let region = (e.region ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                let cc = (e.country_code ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                let country = (e.country ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+
+                let label: String
+                if !city.isEmpty && !cc.isEmpty {
+                    label = "\(city), \(cc)"
+                } else if !region.isEmpty && !cc.isEmpty {
+                    label = "\(region), \(cc)"
+                } else if !city.isEmpty {
+                    label = city
+                } else if !country.isEmpty {
+                    label = country
+                } else {
+                    label = ""
+                }
+                if !label.isEmpty {
+                    out[ip] = label
+                }
+            }
+            return out
+        } catch {
+            return [:]
+        }
+    }
+
     // MARK: - Math Helpers
 
     static func round1(_ value: Double) -> Double {

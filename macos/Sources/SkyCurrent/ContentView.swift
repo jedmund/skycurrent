@@ -47,6 +47,12 @@ struct ContentView: View {
                 }
                 .width(min: 165, ideal: 190)
 
+                TableColumn("Location") { row in
+                    Text(row.location.isEmpty ? "—" : row.location)
+                        .foregroundStyle(row.location.isEmpty ? .tertiary : .secondary)
+                }
+                .width(min: 96, ideal: 120)
+
                 TableColumn("Resolver") { row in
                     Text(row.primaryResolverLabel)
                         .foregroundStyle(.secondary)
@@ -276,6 +282,15 @@ struct ContentView: View {
                 )
             }
             .disabled(sel == nil || store.isPinBusy)
+
+            if let sel, store.customIPs.contains(sel.ip) {
+                Divider()
+                Button(role: .destructive) {
+                    store.removeCustomIP(sel.ip)
+                } label: {
+                    Label("Remove Custom IP", systemImage: "trash")
+                }
+            }
         } label: {
             Label("More Actions", systemImage: "ellipsis")
         }
@@ -306,6 +321,28 @@ struct ContentView: View {
                 .glassEffect(.regular, in: .capsule)
 
                 Spacer(minLength: 8)
+
+                if let alert = store.routeAlert {
+                    let color: Color = alert.severity == .critical ? .red : .orange
+                    Button {
+                        store.userPickedIP = true
+                        store.selectedIP = alert.ip
+                        store.isInspectorPresented = true
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .font(.caption2)
+                            Text(alert.message)
+                                .font(.caption.weight(.medium))
+                                .lineLimit(1)
+                        }
+                        .foregroundStyle(color)
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 7)
+                    }
+                    .buttonStyle(.plain)
+                    .glassEffect(.regular.tint(color.opacity(0.2)).interactive(), in: .capsule)
+                }
 
                 if let activeRoute = store.sortedActiveRoutes.first {
                     Button {

@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import ServiceManagement
 
 enum SystemIntegration {
     // MARK: - Browser Discovery with Native AppKit Icons
@@ -104,14 +105,40 @@ enum SystemIntegration {
     }
 
     @MainActor
-    static func launchBrowser(_ browser: BrowserApp, ip: String) async throws {
+    static func launchBrowser(_ browser: BrowserApp, ip: String, hideFlagBanner: Bool = false) async throws {
         let config = NSWorkspace.OpenConfiguration()
         config.activates = true
-        config.arguments = [
+        var args = [
             "--host-resolver-rules=MAP \(SkyCurrentConfig.targetHost) \(ip)",
-            "https://\(SkyCurrentConfig.targetHost)",
         ]
+        if hideFlagBanner {
+            args.append("--test-type")
+        }
+        args.append("https://\(SkyCurrentConfig.targetHost)")
+        config.arguments = args
         _ = try await NSWorkspace.shared.openApplication(at: browser.appURL, configuration: config)
+    }
+
+    // MARK: - Launch at Login (SMAppService)
+
+    static func launchAtLoginStatus() -> SMAppService.Status {
+        SMAppService.mainApp.status
+    }
+
+    static func isLaunchAtLoginEnabled() -> Bool {
+        SMAppService.mainApp.status == .enabled
+    }
+
+    static func setLaunchAtLogin(_ enabled: Bool) throws {
+        if enabled {
+            try SMAppService.mainApp.register()
+        } else {
+            try SMAppService.mainApp.unregister()
+        }
+    }
+
+    static func openLoginItemsSettings() {
+        SMAppService.openSystemSettingsLoginItems()
     }
 
     static func launchFlag(for ip: String) -> String {

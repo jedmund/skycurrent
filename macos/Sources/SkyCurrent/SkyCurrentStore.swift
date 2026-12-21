@@ -29,6 +29,15 @@ final class SkyCurrentStore {
             UserDefaults.standard.set(defaultBrowserID, forKey: "defaultBrowserID")
         }
     }
+    var hideUnsupportedFlagBanner: Bool = false {
+        didSet {
+            UserDefaults.standard.set(hideUnsupportedFlagBanner, forKey: "hideUnsupportedFlagBanner")
+        }
+    }
+    var launchAtLogin: Bool = false
+    var launchAtLoginRequiresApproval: Bool = false
+    var launchAtLoginError: String?
+
     var displayMode: AppDisplayMode = .dockAndMenuBar {
         didSet {
             guard displayMode != oldValue else { return }
@@ -38,11 +47,24 @@ final class SkyCurrentStore {
         }
     }
     var onDisplayModeChanged: (() -> Void)?
+    var onMenuBarIconNeedsUpdate: (() -> Void)?
     var openMainWindowHandler: (() -> Void)?
     var openSettingsWindowHandler: (() -> Void)?
     var activeBrowserRoutes: [String: ActiveBrowserRoute] = [:]
     var pinnedIP: String?
-    var customIPs: [String] = []
+    var pinnedAt: Date?
+    var routeAlert: RouteHealthAlert? {
+        didSet {
+            if routeAlert != oldValue {
+                onMenuBarIconNeedsUpdate?()
+            }
+        }
+    }
+    var customIPs: [String] = [] {
+        didSet {
+            UserDefaults.standard.set(customIPs, forKey: "customIPs")
+        }
+    }
 
     var isScanning = false
     var scanCompleted = 0
@@ -74,12 +96,18 @@ final class SkyCurrentStore {
 
     private var scanTask: Task<Void, Never>?
     private var liveTask: Task<Void, Never>?
+    private var healthTask: Task<Void, Never>?
     private var statusResetTask: Task<Void, Never>?
     private var workspaceObserver: NSObjectProtocol?
     private var didKickOffInitialScan = false
+    private var locationCache: [String: String] = [:]
 
     init() {
         displayMode = AppDisplayMode.loadSaved()
+        hideUnsupportedFlagBanner = UserDefaults.standard.bool(forKey: "hideUnsupportedFlagBanner")
+        customIPs = (UserDefaults.standard.stringArray(forKey: "customIPs") ?? []).filter { ProbeEngine.isValidIPv4($0) }
+        refreshLaunchAtLoginState()
+
         let detected = SystemIntegration.detectBrowsers()
         browsers = detected
 
@@ -91,6 +119,13 @@ final class SkyCurrentStore {
         }
 
         pinnedIP = SystemIntegration.readPinnedIP()
+        if pinnedIP != nil {
+            let ts = UserDefaults.standard.double(forKey: "pinnedAtTimestamp")
+            pinnedAt = ts > 0 ? Date(timeIntervalSince1970: ts) : nil
+        } else {
+            UserDefaults.standard.removeObject(forKey: "pinnedAtTimestamp")
+            pinnedAt = nil
+        }
         activeBrowserRoutes = SystemIntegration.detectActiveBrowserRoutes(browsers: detected)
 
         if displayMode == .menuBarOnly {
@@ -121,8 +156,11 @@ final class SkyCurrentStore {
                 for id in matchingIDs {
                     self.activeBrowserRoutes.removeValue(forKey: id)
                 }
+                self.reconcileHealthMonitor()
             }
         }
+
+        reconcileHealthMonitor()
     }
 
     // MARK: - Derived State
@@ -283,6 +321,189 @@ final class SkyCurrentStore {
         requestLaunchBrowser(browser, ip: ip)
     }
 
+    func refreshLaunchAtLoginState() {
+        let status = SystemIntegration.launchAtLoginStatus()
+        launchAtLogin = (status == .enabled)
+        launchAtLoginRequiresApproval = (status == .requiresApproval)
+    }
+
+    func setLaunchAtLogin(_ enabled: Bool) {
+        launchAtLoginError = nil
+        do {
+            try SystemIntegration.setLaunchAtLogin(enabled)
+            refreshLaunchAtLoginState()
+        } catch {
+            refreshLaunchAtLoginState()
+            launchAtLoginError = error.localizedDescription
+        }
+    }
+
+    var pinnedAgeLabel: String? {
+        guard pinnedIP != nil, let pinnedAt else { return nil }
+        let hours = Int(Date().timeIntervalSince(pinnedAt) / 3600)
+        if hours < 1 { return "Pinned just now" }
+        if hours < 24 { return "Pinned \(hours)h ago" }
+        let days = hours / 24
+        return "Pinned \(days)d ago"
+    }
+
+    func removeCustomIP(_ ip: String) {
+        customIPs.removeAll { $0 == ip }
+        if let idx = results.firstIndex(where: { $0.ip == ip }) {
+            let remainingSources = results[idx].sources.filter { $0 != "Custom" }
+            if remainingSources.isEmpty && pinnedIP != ip && activeBrowsers(for: ip).isEmpty {
+                results.remove(at: idx)
+                if selectedIP == ip {
+                    selectedIP = bestResult?.ip ?? results.first?.ip
+                }
+            }
+        }
+        setStatus("Removed custom IP \(ip)", autoResetSeconds: 3.5)
+    }
+
+    private func fetchLocationsInBackground(for ips: [String]) {
+        let missing = ips.filter { locationCache[$0] == nil }
+        guard !missing.isEmpty else {
+            applyCachedLocations()
+            return
+        }
+        Task { [weak self] in
+            let found = await ProbeEngine.lookupLocations(ips: missing)
+            guard let self, !found.isEmpty else { return }
+            for (ip, loc) in found {
+                self.locationCache[ip] = loc
+            }
+            self.applyCachedLocations()
+        }
+    }
+
+    private func applyCachedLocations() {
+        for idx in results.indices {
+            if let loc = locationCache[results[idx].ip], !loc.isEmpty {
+                results[idx].location = loc
+            }
+        }
+    }
+
+    // MARK: - Background Route Health Monitor (Degradation & Stale Pin Detection)
+
+    func reconcileHealthMonitor() {
+        let hasWatchedRoute = !activeBrowserRoutes.isEmpty || pinnedIP != nil
+        if !hasWatchedRoute {
+            healthTask?.cancel()
+            healthTask = nil
+            routeAlert = nil
+            return
+        }
+        guard healthTask == nil else { return }
+
+        healthTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(180))
+                if Task.isCancelled { break }
+                guard let self else { break }
+                if !self.isScanning && !self.isLiveActive {
+                    await self.runRouteHealthCheck()
+                }
+            }
+        }
+    }
+
+    func evaluateScannedRouteHealth() {
+        if let pinned = pinnedIP, let pinnedRes = results.first(where: { $0.ip == pinned }) {
+            if pinnedRes.error != nil {
+                routeAlert = RouteHealthAlert(
+                    ip: pinned,
+                    severity: .critical,
+                    message: "Pinned hosts IP \(pinned) is unreachable — unpin or switch PoP",
+                    isHostsPin: true
+                )
+                return
+            }
+            if let best = bestResult, best.ip != pinned, (pinnedRes.originTtfbMs - best.originTtfbMs) >= 45 {
+                let ageNote = pinnedAgeLabel.map { " (\($0.lowercased()))" } ?? ""
+                routeAlert = RouteHealthAlert(
+                    ip: pinned,
+                    severity: .warning,
+                    message: String(format: "Pinned %@%@ is %.0f ms slower than %@", pinned, ageNote, pinnedRes.originTtfbMs - best.originTtfbMs, best.ip),
+                    isHostsPin: true
+                )
+                return
+            }
+        }
+
+        for route in sortedActiveRoutes {
+            guard let res = results.first(where: { $0.ip == route.ip }) else { continue }
+            if res.error != nil {
+                routeAlert = RouteHealthAlert(
+                    ip: route.ip,
+                    severity: .critical,
+                    message: "\(route.browser.name)'s PoP (\(route.ip)) stopped responding",
+                    isHostsPin: false
+                )
+                return
+            }
+            if let best = bestResult, best.ip != route.ip, (res.originTtfbMs - best.originTtfbMs) >= 45 {
+                routeAlert = RouteHealthAlert(
+                    ip: route.ip,
+                    severity: .warning,
+                    message: String(format: "%@ (%@) is %.0f ms slower than %@", route.browser.name, route.ip, res.originTtfbMs - best.originTtfbMs, best.ip),
+                    isHostsPin: false
+                )
+                return
+            }
+        }
+
+        routeAlert = nil
+    }
+
+    private func runRouteHealthCheck() async {
+        // Check pinned hosts IP first, then active browser routes
+        var targets: [(ip: String, label: String, isHostsPin: Bool)] = []
+        if let pinned = pinnedIP {
+            targets.append((pinned, "Pinned hosts IP", true))
+        }
+        for route in sortedActiveRoutes where !targets.contains(where: { $0.ip == route.ip }) {
+            targets.append((route.ip, route.browser.name, false))
+        }
+        guard !targets.isEmpty else {
+            routeAlert = nil
+            return
+        }
+
+        let baseMs = baseline?.ttfbMs ?? 0
+        for target in targets {
+            let existing = results.first(where: { $0.ip == target.ip })
+            let cand = EdgeCandidate(
+                ip: target.ip,
+                sources: existing?.sources ?? (target.isHostsPin ? ["Hosts Pin"] : ["Active Browser"]),
+                isCurrent: existing?.isCurrent ?? false,
+                isPinned: target.isHostsPin
+            )
+            let fresh = await ProbeEngine.probeEdgeIP(candidate: cand, baselineMs: baseMs, warmCount: 2)
+            if fresh.error != nil {
+                routeAlert = RouteHealthAlert(
+                    ip: target.ip,
+                    severity: .critical,
+                    message: "\(target.label) (\(target.ip)) stopped responding — switch PoP",
+                    isHostsPin: target.isHostsPin
+                )
+                return
+            }
+            if let prev = existing, prev.error == nil, prev.originTtfbMs > 0, (fresh.originTtfbMs - prev.originTtfbMs) >= 35 {
+                routeAlert = RouteHealthAlert(
+                    ip: target.ip,
+                    severity: .warning,
+                    message: String(format: "%@ (%@) degraded to %.0f ms (+%.0f ms)", target.label, target.ip, fresh.originTtfbMs, fresh.originTtfbMs - prev.originTtfbMs),
+                    isHostsPin: target.isHostsPin
+                )
+                return
+            }
+        }
+
+        evaluateScannedRouteHealth()
+    }
+
     // MARK: - Actions
 
     func startScan() {
@@ -322,6 +543,7 @@ final class SkyCurrentStore {
             self.scanTotal = candidates.count
             self.scanPhaseMessage = "Benchmarking \(candidates.count) Akamai edge IPs…"
             self.setStatus(self.scanPhaseMessage)
+            self.fetchLocationsInBackground(for: candidates.map(\.ip))
 
             let baseMs = baseRes.ttfbMs
             let maxConcurrent = 2
@@ -363,6 +585,8 @@ final class SkyCurrentStore {
             if !self.userPickedIP {
                 self.selectedIP = self.bestResult?.ip ?? self.results.first?.ip
             }
+            self.evaluateScannedRouteHealth()
+            self.reconcileHealthMonitor()
             self.setStatus("Scanned \(self.results.count) Akamai PoPs at \(self.scannedAtText)")
         }
     }
@@ -418,6 +642,7 @@ final class SkyCurrentStore {
         )
 
         Task {
+            self.fetchLocationsInBackground(for: [trimmed])
             let res = await ProbeEngine.probeEdgeIP(candidate: cand, baselineMs: baseMs, warmCount: 5)
             self.upsertResult(res)
             self.userPickedIP = true
@@ -503,12 +728,14 @@ final class SkyCurrentStore {
 
         Task {
             do {
-                try await SystemIntegration.launchBrowser(browser, ip: ip)
+                try await SystemIntegration.launchBrowser(browser, ip: ip, hideFlagBanner: self.hideUnsupportedFlagBanner)
                 self.activeBrowserRoutes[browser.id] = ActiveBrowserRoute(
                     browser: browser,
                     ip: ip,
                     launchedAt: Date()
                 )
+                self.evaluateScannedRouteHealth()
+                self.reconcileHealthMonitor()
                 self.setStatus("Launched \(browser.name) routed to \(ip)", isPositive: true, autoResetSeconds: 4.5)
             } catch {
                 self.setStatus("Could not launch \(browser.name): \(error.localizedDescription)", isError: true, autoResetSeconds: 5)
@@ -525,12 +752,14 @@ final class SkyCurrentStore {
         Task {
             do {
                 try await SystemIntegration.quitBrowserGracefully(browser)
-                try await SystemIntegration.launchBrowser(browser, ip: ip)
+                try await SystemIntegration.launchBrowser(browser, ip: ip, hideFlagBanner: self.hideUnsupportedFlagBanner)
                 self.activeBrowserRoutes[browser.id] = ActiveBrowserRoute(
                     browser: browser,
                     ip: ip,
                     launchedAt: Date()
                 )
+                self.evaluateScannedRouteHealth()
+                self.reconcileHealthMonitor()
                 self.setStatus("Restarted \(browser.name) with default profile routed to \(ip)", isPositive: true, autoResetSeconds: 5)
             } catch {
                 self.setStatus(error.localizedDescription, isError: true, autoResetSeconds: 5)
@@ -564,7 +793,14 @@ final class SkyCurrentStore {
             do {
                 let updatedPin = try await SystemIntegration.setPinnedIP(ip)
                 self.pinnedIP = updatedPin
+                if updatedPin != nil {
+                    let now = Date()
+                    self.pinnedAt = now
+                    UserDefaults.standard.set(now.timeIntervalSince1970, forKey: "pinnedAtTimestamp")
+                }
                 self.syncPinnedFlags()
+                self.evaluateScannedRouteHealth()
+                self.reconcileHealthMonitor()
                 self.setStatus("Pinned \(ip) to /etc/hosts and flushed DNS", isPositive: true, autoResetSeconds: 5.5)
             } catch {
                 self.setStatus(error.localizedDescription, isError: true, autoResetSeconds: 4.5)
@@ -580,7 +816,13 @@ final class SkyCurrentStore {
             do {
                 let updatedPin = try await SystemIntegration.setPinnedIP(nil)
                 self.pinnedIP = updatedPin
+                if updatedPin == nil {
+                    self.pinnedAt = nil
+                    UserDefaults.standard.removeObject(forKey: "pinnedAtTimestamp")
+                }
                 self.syncPinnedFlags()
+                self.evaluateScannedRouteHealth()
+                self.reconcileHealthMonitor()
                 self.setStatus("Removed /etc/hosts pin and flushed DNS", isPositive: true, autoResetSeconds: 4.5)
             } catch {
                 self.setStatus(error.localizedDescription, isError: true, autoResetSeconds: 4.5)
@@ -594,6 +836,9 @@ final class SkyCurrentStore {
     private func upsertResult(_ res: ProbeResult) {
         var copy = res
         copy.isPinned = (copy.ip == pinnedIP)
+        if let loc = locationCache[copy.ip], !loc.isEmpty {
+            copy.location = loc
+        }
         if let idx = results.firstIndex(where: { $0.ip == copy.ip }) {
             results[idx] = copy
         } else {

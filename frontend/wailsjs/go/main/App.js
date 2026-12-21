@@ -30,6 +30,10 @@ export function QuitApp() {
   return window['go']['main']['App']['QuitApp']();
 }
 
+export function RemoveCustomIP(arg1) {
+  return window['go']['main']['App']['RemoveCustomIP'](arg1);
+}
+
 export function RetestIP(arg1, arg2, arg3) {
   return window['go']['main']['App']['RetestIP'](arg1, arg2, arg3);
 }
@@ -40,6 +44,14 @@ export function RunScan() {
 
 export function SetDefaultBrowser(arg1) {
   return window['go']['main']['App']['SetDefaultBrowser'](arg1);
+}
+
+export function SetHideFlagBanner(arg1) {
+  return window['go']['main']['App']['SetHideFlagBanner'](arg1);
+}
+
+export function SetLaunchAtLogin(arg1) {
+  return window['go']['main']['App']['SetLaunchAtLogin'](arg1);
 }
 
 export function StartLiveMonitor(arg1) {

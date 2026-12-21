@@ -18,6 +18,13 @@ var (
 	appBuild   = "dev"
 )
 
+type RouteHealthAlert struct {
+	IP         string `json:"ip"`
+	Severity   string `json:"severity"` // "warning" or "critical"
+	Message    string `json:"message"`
+	IsHostsPin bool   `json:"isHostsPin"`
+}
+
 type EnvironmentInfo struct {
 	Platform         string               `json:"platform"`
 	AppVersion       string               `json:"appVersion"`
@@ -25,24 +32,33 @@ type EnvironmentInfo struct {
 	TargetHost       string               `json:"targetHost"`
 	BaselineHost     string               `json:"baselineHost"`
 	PinnedIP         string               `json:"pinnedIp"`
+	PinnedAt         string               `json:"pinnedAt"`
 	HostsPath        string               `json:"hostsPath"`
 	Browsers         []BrowserInfo        `json:"browsers"`
 	DefaultBrowserID string               `json:"defaultBrowserId"`
+	CustomIPs        []string             `json:"customIps"`
+	HideFlagBanner   bool                 `json:"hideFlagBanner"`
+	LaunchAtLogin    bool                 `json:"launchAtLogin"`
+	AccentColor      string               `json:"accentColor"`
 	ActiveRoutes     []ActiveBrowserRoute `json:"activeRoutes"`
+	RouteAlert       *RouteHealthAlert    `json:"routeAlert"`
 	SupportsMica     bool                 `json:"supportsMica"`
 }
 
 type App struct {
 	ctx context.Context
 
-	mu           sync.Mutex
-	scanCancel   context.CancelFunc
-	liveCancel   context.CancelFunc
-	liveIP       string
-	customIPs    []string
-	baselineMs   float64
+	mu             sync.Mutex
+	scanCancel     context.CancelFunc
+	liveCancel     context.CancelFunc
+	healthCancel   context.CancelFunc
+	liveIP         string
+	customIPs      []string
+	baselineMs     float64
 	lastResults    []ProbeResult
 	cachedBrowsers []BrowserInfo
+	locationCache  map[string]string
+	routeAlert     *RouteHealthAlert
 	scanning       bool
 	quitting       bool
 	activeRoutes   map[string]ActiveBrowserRoute
@@ -57,11 +73,21 @@ type traySnapshot struct {
 	DefaultBrowserName string
 	TopPoPs            []ProbeResult
 	ActiveRoutes       []ActiveBrowserRoute
+	RouteAlert         *RouteHealthAlert
 }
 
 func NewApp() *App {
+	settings := loadSettings()
+	validCustom := make([]string, 0, len(settings.CustomIPs))
+	for _, cip := range settings.CustomIPs {
+		if parsed := net.ParseIP(strings.TrimSpace(cip)); parsed != nil && parsed.To4() != nil {
+			validCustom = append(validCustom, parsed.To4().String())
+		}
+	}
 	return &App{
-		activeRoutes: make(map[string]ActiveBrowserRoute),
+		customIPs:     validCustom,
+		locationCache: make(map[string]string),
+		activeRoutes:  make(map[string]ActiveBrowserRoute),
 	}
 }
 
@@ -106,6 +132,11 @@ func (a *App) getTraySnapshot() traySnapshot {
 	baselineMs := a.baselineMs
 	resultsCopy := append([]ProbeResult(nil), a.lastResults...)
 	routes := a.sortedActiveRoutesLocked()
+	var alertCopy *RouteHealthAlert
+	if a.routeAlert != nil {
+		cp := *a.routeAlert
+		alertCopy = &cp
+	}
 	a.mu.Unlock()
 
 	settings := loadSettings()
@@ -171,6 +202,7 @@ func (a *App) getTraySnapshot() traySnapshot {
 		DefaultBrowserName: defaultName,
 		TopPoPs:            top,
 		ActiveRoutes:       routes,
+		RouteAlert:         alertCopy,
 	}
 }
 
@@ -178,7 +210,13 @@ func (a *App) refreshTrayTooltip() {
 	a.mu.Lock()
 	routes := a.sortedActiveRoutesLocked()
 	resultsCopy := append([]ProbeResult(nil), a.lastResults...)
+	alert := a.routeAlert
 	a.mu.Unlock()
+
+	if alert != nil {
+		updatePlatformTrayTooltip("SkyCurrent — ⚠ " + alert.Message)
+		return
+	}
 
 	if len(routes) > 0 {
 		updatePlatformTrayTooltip(fmt.Sprintf("SkyCurrent — %s → %s", routes[0].Browser.Name, routes[0].IP))
@@ -210,6 +248,15 @@ func (a *App) GetEnvironment() EnvironmentInfo {
 		defaultID = browsers[0].ID
 	}
 
+	pinnedIP := readPinnedIP()
+	pinnedAt := ""
+	if pinnedIP != "" {
+		pinnedAt = settings.PinnedAt
+	} else if settings.PinnedAt != "" {
+		settings.PinnedAt = ""
+		_ = saveSettings(settings)
+	}
+
 	detected := detectActiveBrowserRoutes(browsers)
 	a.mu.Lock()
 	a.cachedBrowsers = append([]BrowserInfo(nil), browsers...)
@@ -217,6 +264,12 @@ func (a *App) GetEnvironment() EnvironmentInfo {
 		a.activeRoutes[id] = route
 	}
 	routesList := a.sortedActiveRoutesLocked()
+	customCopy := append([]string(nil), a.customIPs...)
+	var alertCopy *RouteHealthAlert
+	if a.routeAlert != nil {
+		cp := *a.routeAlert
+		alertCopy = &cp
+	}
 	startWatcher := len(a.activeRoutes) > 0 && !a.watchStarted
 	if startWatcher {
 		a.watchStarted = true
@@ -226,6 +279,7 @@ func (a *App) GetEnvironment() EnvironmentInfo {
 	if startWatcher {
 		go a.watchActiveBrowserRoutes()
 	}
+	a.reconcileHealthMonitor()
 	a.refreshTrayTooltip()
 
 	return EnvironmentInfo{
@@ -234,11 +288,17 @@ func (a *App) GetEnvironment() EnvironmentInfo {
 		AppBuild:         appBuild,
 		TargetHost:       TargetHost,
 		BaselineHost:     AWSBaselineHost,
-		PinnedIP:         readPinnedIP(),
+		PinnedIP:         pinnedIP,
+		PinnedAt:         pinnedAt,
 		HostsPath:        hostsFilePath(),
 		Browsers:         browsers,
 		DefaultBrowserID: defaultID,
+		CustomIPs:        customCopy,
+		HideFlagBanner:   settings.HideFlagBanner,
+		LaunchAtLogin:    isLaunchAtLoginEnabled(),
+		AccentColor:      getWindowsAccentColor(),
 		ActiveRoutes:     routesList,
+		RouteAlert:       alertCopy,
 		SupportsMica:     supportsWindowsMica(),
 	}
 }
@@ -247,6 +307,290 @@ func (a *App) SetDefaultBrowser(browserID string) error {
 	s := loadSettings()
 	s.DefaultBrowserID = strings.TrimSpace(browserID)
 	return saveSettings(s)
+}
+
+func (a *App) SetHideFlagBanner(hide bool) error {
+	s := loadSettings()
+	s.HideFlagBanner = hide
+	return saveSettings(s)
+}
+
+func (a *App) SetLaunchAtLogin(enabled bool) error {
+	return setLaunchAtLogin(enabled)
+}
+
+func (a *App) RemoveCustomIP(ip string) []string {
+	clean := strings.TrimSpace(ip)
+	a.mu.Lock()
+	filtered := make([]string, 0, len(a.customIPs))
+	for _, existing := range a.customIPs {
+		if existing != clean {
+			filtered = append(filtered, existing)
+		}
+	}
+	a.customIPs = filtered
+	out := append([]string(nil), filtered...)
+	a.mu.Unlock()
+
+	s := loadSettings()
+	s.CustomIPs = out
+	_ = saveSettings(s)
+	return out
+}
+
+func (a *App) fetchLocationsAsync(ips []string) {
+	a.mu.Lock()
+	missing := make([]string, 0, len(ips))
+	for _, ip := range ips {
+		if _, ok := a.locationCache[ip]; !ok {
+			missing = append(missing, ip)
+		}
+	}
+	a.mu.Unlock()
+
+	if len(missing) == 0 {
+		return
+	}
+
+	go func() {
+		ctx := a.ctx
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		found := lookupLocations(ctx, missing)
+		if len(found) == 0 {
+			return
+		}
+		a.mu.Lock()
+		for ip, loc := range found {
+			a.locationCache[ip] = loc
+		}
+		for i := range a.lastResults {
+			if loc, ok := a.locationCache[a.lastResults[i].IP]; ok && loc != "" {
+				a.lastResults[i].Location = loc
+			}
+		}
+		a.mu.Unlock()
+
+		if a.ctx != nil {
+			wailsRuntime.EventsEmit(a.ctx, "scan:locations", found)
+		}
+	}()
+}
+
+func (a *App) setRouteAlert(alert *RouteHealthAlert) {
+	a.mu.Lock()
+	changed := false
+	if (a.routeAlert == nil) != (alert == nil) {
+		changed = true
+	} else if a.routeAlert != nil && alert != nil && *a.routeAlert != *alert {
+		changed = true
+	}
+	a.routeAlert = alert
+	a.mu.Unlock()
+
+	if changed {
+		if a.ctx != nil {
+			wailsRuntime.EventsEmit(a.ctx, "route:alert", alert)
+		}
+		a.refreshTrayTooltip()
+	}
+}
+
+func (a *App) evaluateScannedRouteHealth() {
+	pinnedIP := readPinnedIP()
+
+	a.mu.Lock()
+	results := append([]ProbeResult(nil), a.lastResults...)
+	routes := a.sortedActiveRoutesLocked()
+	a.mu.Unlock()
+
+	var best *ProbeResult
+	for i := range results {
+		r := &results[i]
+		if r.Error == "" && r.OriginTTFBMs > 0 {
+			if best == nil || r.OriginTTFBMs < best.OriginTTFBMs {
+				best = r
+			}
+		}
+	}
+
+	findRes := func(ip string) *ProbeResult {
+		for i := range results {
+			if results[i].IP == ip {
+				return &results[i]
+			}
+		}
+		return nil
+	}
+
+	if pinnedIP != "" {
+		if pr := findRes(pinnedIP); pr != nil {
+			if pr.Error != "" {
+				a.setRouteAlert(&RouteHealthAlert{
+					IP:         pinnedIP,
+					Severity:   "critical",
+					Message:    fmt.Sprintf("Pinned hosts IP %s is unreachable — unpin or switch PoP", pinnedIP),
+					IsHostsPin: true,
+				})
+				return
+			}
+			if best != nil && best.IP != pinnedIP && (pr.OriginTTFBMs-best.OriginTTFBMs) >= 45 {
+				a.setRouteAlert(&RouteHealthAlert{
+					IP:         pinnedIP,
+					Severity:   "warning",
+					Message:    fmt.Sprintf("Pinned %s is %.0f ms slower than %s", pinnedIP, pr.OriginTTFBMs-best.OriginTTFBMs, best.IP),
+					IsHostsPin: true,
+				})
+				return
+			}
+		}
+	}
+
+	for _, rt := range routes {
+		res := findRes(rt.IP)
+		if res == nil {
+			continue
+		}
+		if res.Error != "" {
+			a.setRouteAlert(&RouteHealthAlert{
+				IP:         rt.IP,
+				Severity:   "critical",
+				Message:    fmt.Sprintf("%s's PoP (%s) stopped responding", rt.Browser.Name, rt.IP),
+				IsHostsPin: false,
+			})
+			return
+		}
+		if best != nil && best.IP != rt.IP && (res.OriginTTFBMs-best.OriginTTFBMs) >= 45 {
+			a.setRouteAlert(&RouteHealthAlert{
+				IP:         rt.IP,
+				Severity:   "warning",
+				Message:    fmt.Sprintf("%s (%s) is %.0f ms slower than %s", rt.Browser.Name, rt.IP, res.OriginTTFBMs-best.OriginTTFBMs, best.IP),
+				IsHostsPin: false,
+			})
+			return
+		}
+	}
+
+	a.setRouteAlert(nil)
+}
+
+func (a *App) reconcileHealthMonitor() {
+	pinned := readPinnedIP()
+	a.mu.Lock()
+	hasWatched := len(a.activeRoutes) > 0 || pinned != ""
+	if !hasWatched {
+		if a.healthCancel != nil {
+			a.healthCancel()
+			a.healthCancel = nil
+		}
+		a.mu.Unlock()
+		a.setRouteAlert(nil)
+		return
+	}
+	if a.healthCancel != nil || a.ctx == nil {
+		a.mu.Unlock()
+		return
+	}
+	hCtx, cancel := context.WithCancel(a.ctx)
+	a.healthCancel = cancel
+	a.mu.Unlock()
+
+	go func() {
+		ticker := time.NewTicker(3 * time.Minute)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-hCtx.Done():
+				return
+			case <-ticker.C:
+				a.mu.Lock()
+				busy := a.scanning || a.liveCancel != nil
+				a.mu.Unlock()
+				if !busy {
+					a.runRouteHealthCheck(hCtx)
+				}
+			}
+		}
+	}()
+}
+
+func (a *App) runRouteHealthCheck(ctx context.Context) {
+	type target struct {
+		ip         string
+		label      string
+		isHostsPin bool
+	}
+	pinned := readPinnedIP()
+	a.mu.Lock()
+	routes := a.sortedActiveRoutesLocked()
+	results := append([]ProbeResult(nil), a.lastResults...)
+	baseMs := a.baselineMs
+	a.mu.Unlock()
+
+	var targets []target
+	seen := make(map[string]bool)
+	if pinned != "" {
+		targets = append(targets, target{ip: pinned, label: "Pinned hosts IP", isHostsPin: true})
+		seen[pinned] = true
+	}
+	for _, r := range routes {
+		if !seen[r.IP] {
+			targets = append(targets, target{ip: r.IP, label: r.Browser.Name, isHostsPin: false})
+			seen[r.IP] = true
+		}
+	}
+	if len(targets) == 0 {
+		a.setRouteAlert(nil)
+		return
+	}
+
+	for _, t := range targets {
+		var existing *ProbeResult
+		for i := range results {
+			if results[i].IP == t.ip {
+				existing = &results[i]
+				break
+			}
+		}
+		src := []string{"Active Browser"}
+		if t.isHostsPin {
+			src = []string{"Hosts Pin"}
+		}
+		isCur := false
+		if existing != nil {
+			src = existing.Sources
+			isCur = existing.IsCurrent
+		}
+		fresh := probeEdgeIP(ctx, Candidate{
+			IP:        t.ip,
+			Sources:   src,
+			IsCurrent: isCur,
+			IsPinned:  t.isHostsPin,
+		}, baseMs, 2)
+		if ctx.Err() != nil {
+			return
+		}
+		if fresh.Error != "" {
+			a.setRouteAlert(&RouteHealthAlert{
+				IP:         t.ip,
+				Severity:   "critical",
+				Message:    fmt.Sprintf("%s (%s) stopped responding — switch PoP", t.label, t.ip),
+				IsHostsPin: t.isHostsPin,
+			})
+			return
+		}
+		if existing != nil && existing.Error == "" && existing.OriginTTFBMs > 0 && (fresh.OriginTTFBMs-existing.OriginTTFBMs) >= 35 {
+			a.setRouteAlert(&RouteHealthAlert{
+				IP:         t.ip,
+				Severity:   "warning",
+				Message:    fmt.Sprintf("%s (%s) degraded to %.0f ms (+%.0f ms)", t.label, t.ip, fresh.OriginTTFBMs, fresh.OriginTTFBMs-existing.OriginTTFBMs),
+				IsHostsPin: t.isHostsPin,
+			})
+			return
+		}
+	}
+	a.evaluateScannedRouteHealth()
 }
 
 func (a *App) GetActiveBrowserRoutes() []ActiveBrowserRoute {
@@ -301,6 +645,7 @@ func (a *App) watchActiveBrowserRoutes() {
 
 			if changed && a.ctx != nil {
 				wailsRuntime.EventsEmit(a.ctx, "browser:routes", snapshot)
+				a.reconcileHealthMonitor()
 				a.refreshTrayTooltip()
 			}
 		}
@@ -373,6 +718,12 @@ func (a *App) RunScan() (ScanSummary, error) {
 	emit("scan:baseline", baseline)
 
 	total := len(candidates)
+	candIPs := make([]string, 0, total)
+	for _, c := range candidates {
+		candIPs = append(candIPs, c.IP)
+	}
+	a.fetchLocationsAsync(candIPs)
+
 	emit("scan:progress", ScanProgress{
 		Phase:     "probe",
 		Completed: 0,
@@ -400,6 +751,12 @@ func (a *App) RunScan() (ScanSummary, error) {
 
 			r := probeEdgeIP(scanCtx, cand, baseline.TTFBMs, 3)
 
+			a.mu.Lock()
+			if loc, ok := a.locationCache[r.IP]; ok {
+				r.Location = loc
+			}
+			a.mu.Unlock()
+
 			resMu.Lock()
 			results = append(results, r)
 			completed++
@@ -425,8 +782,15 @@ func (a *App) RunScan() (ScanSummary, error) {
 	sortProbeResults(results)
 
 	a.mu.Lock()
+	for i := range results {
+		if loc, ok := a.locationCache[results[i].IP]; ok && loc != "" {
+			results[i].Location = loc
+		}
+	}
 	a.lastResults = append([]ProbeResult(nil), results...)
 	a.mu.Unlock()
+	a.evaluateScannedRouteHealth()
+	a.reconcileHealthMonitor()
 	a.refreshTrayTooltip()
 
 	summary := ScanSummary{
@@ -478,6 +842,9 @@ func (a *App) RetestIP(ip string, sources []string, isCurrent bool) (ProbeResult
 
 	res := probeEdgeIP(a.ctx, cand, baselineMs, 5)
 	a.mu.Lock()
+	if loc, ok := a.locationCache[res.IP]; ok {
+		res.Location = loc
+	}
 	replaced := false
 	for i := range a.lastResults {
 		if a.lastResults[i].IP == res.IP {
@@ -490,6 +857,7 @@ func (a *App) RetestIP(ip string, sources []string, isCurrent bool) (ProbeResult
 		a.lastResults = append(a.lastResults, res)
 	}
 	a.mu.Unlock()
+	a.evaluateScannedRouteHealth()
 	a.refreshTrayTooltip()
 	return res, nil
 }
@@ -512,8 +880,14 @@ func (a *App) AddAndTestIP(ip string) (ProbeResult, error) {
 	if !exists {
 		a.customIPs = append(a.customIPs, cleanIP)
 	}
+	customSnap := append([]string(nil), a.customIPs...)
 	a.mu.Unlock()
 
+	s := loadSettings()
+	s.CustomIPs = customSnap
+	_ = saveSettings(s)
+
+	a.fetchLocationsAsync([]string{cleanIP})
 	return a.RetestIP(cleanIP, []string{"Custom"}, false)
 }
 
@@ -522,9 +896,16 @@ func (a *App) PinIP(ip string) (string, error) {
 		return readPinnedIP(), err
 	}
 	pinned := readPinnedIP()
+	s := loadSettings()
+	if pinned != "" {
+		s.PinnedAt = time.Now().Format(time.RFC3339)
+		_ = saveSettings(s)
+	}
 	if a.ctx != nil {
 		wailsRuntime.EventsEmit(a.ctx, "hosts:pinned", pinned)
 	}
+	a.evaluateScannedRouteHealth()
+	a.reconcileHealthMonitor()
 	return pinned, nil
 }
 
@@ -533,9 +914,16 @@ func (a *App) UnpinIP() (string, error) {
 		return readPinnedIP(), err
 	}
 	pinned := readPinnedIP()
+	if pinned == "" {
+		s := loadSettings()
+		s.PinnedAt = ""
+		_ = saveSettings(s)
+	}
 	if a.ctx != nil {
 		wailsRuntime.EventsEmit(a.ctx, "hosts:pinned", pinned)
 	}
+	a.evaluateScannedRouteHealth()
+	a.reconcileHealthMonitor()
 	return pinned, nil
 }
 
@@ -595,7 +983,8 @@ func (a *App) LaunchBrowser(browserID string, ip string) (string, error) {
 		restarted = true
 	}
 
-	if err := launchBrowserWithPoP(*selected, cleanIP); err != nil {
+	settings := loadSettings()
+	if err := launchBrowserWithPoP(*selected, cleanIP, settings.HideFlagBanner); err != nil {
 		return "", err
 	}
 
@@ -615,6 +1004,8 @@ func (a *App) LaunchBrowser(browserID string, ip string) (string, error) {
 	if a.ctx != nil {
 		wailsRuntime.EventsEmit(a.ctx, "browser:routes", snapshot)
 	}
+	a.evaluateScannedRouteHealth()
+	a.reconcileHealthMonitor()
 	a.refreshTrayTooltip()
 	if startWatcher {
 		go a.watchActiveBrowserRoutes()

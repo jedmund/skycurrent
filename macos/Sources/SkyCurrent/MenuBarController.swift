@@ -22,19 +22,23 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         if store.displayMode.showsMenuBar {
             if statusItem == nil {
                 let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-                if let button = item.button {
-                    let img = NSImage(systemSymbolName: "wind", accessibilityDescription: "SkyCurrent")
-                    img?.isTemplate = true
-                    button.image = img
-                    button.toolTip = "SkyCurrent"
-                }
                 item.menu = menu
                 statusItem = item
             }
+            updateStatusIcon()
         } else if let existing = statusItem {
             NSStatusBar.system.removeStatusItem(existing)
             statusItem = nil
         }
+    }
+
+    func updateStatusIcon() {
+        guard let button = statusItem?.button else { return }
+        let symbolName = store.routeAlert != nil ? "exclamationmark.triangle" : "wind"
+        let img = NSImage(systemSymbolName: symbolName, accessibilityDescription: "SkyCurrent")
+        img?.isTemplate = true
+        button.image = img
+        button.toolTip = store.routeAlert?.message ?? "SkyCurrent"
     }
 
     // MARK: - NSMenuDelegate
@@ -169,6 +173,10 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         let sub = NSMenu()
         sub.autoenablesItems = false
 
+        if !pop.location.isEmpty {
+            sub.addItem(.sectionHeader(title: pop.location))
+        }
+
         if let def = store.defaultBrowser {
             let launchDef = NSMenuItem(
                 title: "Launch in \(def.name)",
@@ -225,6 +233,18 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         pinItem.representedObject = pop.ip
         pinItem.isEnabled = !store.isPinBusy
         sub.addItem(pinItem)
+
+        if store.customIPs.contains(pop.ip) {
+            sub.addItem(.separator())
+            let removeCustom = NSMenuItem(
+                title: "Remove Custom IP",
+                action: #selector(handleRemoveCustomIPAction(_:)),
+                keyEquivalent: ""
+            )
+            removeCustom.target = self
+            removeCustom.representedObject = pop.ip
+            sub.addItem(removeCustom)
+        }
 
         item.submenu = sub
         return item
@@ -324,6 +344,11 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         }
     }
 
+    @objc private func handleRemoveCustomIPAction(_ sender: NSMenuItem) {
+        guard let ip = sender.representedObject as? String else { return }
+        store.removeCustomIP(ip)
+    }
+
     @objc private func handleOpenWindow() {
         store.openMainWindow()
     }
@@ -404,11 +429,22 @@ private struct MenuBarHeaderView: View {
                     .foregroundStyle(.secondary)
             }
 
+            if let alert = store.routeAlert {
+                HStack(spacing: 5) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 10))
+                    Text(alert.message)
+                        .font(.system(size: 11.5, weight: .medium))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .foregroundStyle(alert.severity == .critical ? .red : .orange)
+            }
+
             if let pinned = store.pinnedIP {
                 HStack(spacing: 5) {
                     Image(systemName: "pin.fill")
                         .font(.system(size: 10))
-                    Text("Hosts pinned to \(pinned)")
+                    Text(store.pinnedAgeLabel.map { "Hosts pinned to \(pinned) · \($0)" } ?? "Hosts pinned to \(pinned)")
                         .font(.system(size: 11.5, design: .monospaced))
                 }
                 .foregroundStyle(.orange)

@@ -24,7 +24,7 @@ func quitBrowserGracefully(_ BrowserInfo) error {
 	return nil
 }
 
-func launchBrowserWithPoP(_ BrowserInfo, _ string) error {
+func launchBrowserWithPoP(_ BrowserInfo, _ string, _ bool) error {
 	return fmt.Errorf("direct browser launch is supported on macOS and Windows")
 }
 
@@ -33,5 +33,21 @@ func detectActiveBrowserRoutes(_ []BrowserInfo) map[string]ActiveBrowserRoute {
 }
 
 func supportsWindowsMica() bool {
+	return false
+}
+
+func getWindowsAccentColor() string {
+	return ""
+}
+
+func isLaunchAtLoginEnabled() bool {
+	return false
+}
+
+func setLaunchAtLogin(_ bool) error {
+	return nil
+}
+
+func maybeRunElevatedHelper() bool {
 	return false
 }

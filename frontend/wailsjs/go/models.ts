@@ -73,6 +73,24 @@ export namespace main {
 	    }
 	}
 	
+	export class RouteHealthAlert {
+	    ip: string;
+	    severity: string;
+	    message: string;
+	    isHostsPin: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new RouteHealthAlert(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ip = source["ip"];
+	        this.severity = source["severity"];
+	        this.message = source["message"];
+	        this.isHostsPin = source["isHostsPin"];
+	    }
+	}
 	export class EnvironmentInfo {
 	    platform: string;
 	    appVersion: string;
@@ -80,10 +98,16 @@ export namespace main {
 	    targetHost: string;
 	    baselineHost: string;
 	    pinnedIp: string;
+	    pinnedAt: string;
 	    hostsPath: string;
 	    browsers: BrowserInfo[];
 	    defaultBrowserId: string;
+	    customIps: string[];
+	    hideFlagBanner: boolean;
+	    launchAtLogin: boolean;
+	    accentColor: string;
 	    activeRoutes: ActiveBrowserRoute[];
+	    routeAlert?: RouteHealthAlert;
 	    supportsMica: boolean;
 	
 	    static createFrom(source: any = {}) {
@@ -98,10 +122,16 @@ export namespace main {
 	        this.targetHost = source["targetHost"];
 	        this.baselineHost = source["baselineHost"];
 	        this.pinnedIp = source["pinnedIp"];
+	        this.pinnedAt = source["pinnedAt"];
 	        this.hostsPath = source["hostsPath"];
 	        this.browsers = this.convertValues(source["browsers"], BrowserInfo);
 	        this.defaultBrowserId = source["defaultBrowserId"];
+	        this.customIps = source["customIps"];
+	        this.hideFlagBanner = source["hideFlagBanner"];
+	        this.launchAtLogin = source["launchAtLogin"];
+	        this.accentColor = source["accentColor"];
 	        this.activeRoutes = this.convertValues(source["activeRoutes"], ActiveBrowserRoute);
+	        this.routeAlert = this.convertValues(source["routeAlert"], RouteHealthAlert);
 	        this.supportsMica = source["supportsMica"];
 	    }
 	
@@ -128,6 +158,7 @@ export namespace main {
 	    sources: string[];
 	    isCurrent: boolean;
 	    isPinned: boolean;
+	    location?: string;
 	    edgePingMs: number;
 	    tlsMs: number;
 	    originTtfbMs: number;
@@ -151,6 +182,7 @@ export namespace main {
 	        this.sources = source["sources"];
 	        this.isCurrent = source["isCurrent"];
 	        this.isPinned = source["isPinned"];
+	        this.location = source["location"];
 	        this.edgePingMs = source["edgePingMs"];
 	        this.tlsMs = source["tlsMs"];
 	        this.originTtfbMs = source["originTtfbMs"];
@@ -165,6 +197,7 @@ export namespace main {
 	        this.error = source["error"];
 	    }
 	}
+	
 	export class ScanSummary {
 	    baseline: BaselineResult;
 	    currentIps: string[];

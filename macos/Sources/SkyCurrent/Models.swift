@@ -113,6 +113,7 @@ struct ProbeResult: Identifiable, Sendable, Equatable {
     let sources: [String]
     let isCurrent: Bool
     var isPinned: Bool
+    var location: String = ""
     let edgePingMs: Double
     let tlsMs: Double
     let originTtfbMs: Double
@@ -187,4 +188,16 @@ struct ActiveBrowserRoute: Identifiable, Equatable {
     let browser: BrowserApp
     let ip: String
     let launchedAt: Date
+}
+
+struct RouteHealthAlert: Equatable {
+    enum Severity: Equatable {
+        case warning
+        case critical
+    }
+
+    let ip: String
+    let severity: Severity
+    let message: String
+    let isHostsPin: Bool
 }

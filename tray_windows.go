@@ -393,6 +393,9 @@ func (t *windowsTray) showContextMenu() {
 		header = fmt.Sprintf("SkyCurrent — AWS Tokyo %.1f ms", snap.BaselineMs)
 	}
 	appendMenuText(hMenu, mfString|mfDisabled|mfGrayed, 0, header)
+	if snap.RouteAlert != nil {
+		appendMenuText(hMenu, mfString|mfDisabled|mfGrayed, 0, "⚠ "+snap.RouteAlert.Message)
+	}
 
 	appendMenuText(hMenu, mfString, trayCmdOpen, "Open SkyCurrent")
 	procSetMenuDefaultItem.Call(hMenu, trayCmdOpen, 0)
@@ -423,11 +426,15 @@ func (t *windowsTray) showContextMenu() {
 			} else if pop.IsCurrent {
 				tags = append(tags, "Current")
 			}
+			locPart := ""
+			if pop.Location != "" {
+				locPart = "  ·  " + pop.Location
+			}
 			var label string
 			if pop.Error != "" {
-				label = fmt.Sprintf("%s  (error)", pop.IP)
+				label = fmt.Sprintf("%s%s  (error)", pop.IP, locPart)
 			} else {
-				label = fmt.Sprintf("%s  (%.1f ms)", pop.IP, pop.OriginTTFBMs)
+				label = fmt.Sprintf("%s%s  (%.1f ms)", pop.IP, locPart, pop.OriginTTFBMs)
 			}
 			if len(tags) > 0 {
 				label += "  [" + strings.Join(tags, ", ") + "]"

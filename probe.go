@@ -36,6 +36,7 @@ type ProbeResult struct {
 	Sources           []string  `json:"sources"`
 	IsCurrent         bool      `json:"isCurrent"`
 	IsPinned          bool      `json:"isPinned"`
+	Location          string    `json:"location,omitempty"`
 	EdgePingMs        float64   `json:"edgePingMs"`
 	TLSMs             float64   `json:"tlsMs"`
 	OriginTTFBMs      float64   `json:"originTtfbMs"`
@@ -716,4 +717,92 @@ func runLiveMonitorLoop(ctx context.Context, appCtx context.Context, ip string) 
 			probeOnce(seq, false)
 		}
 	}
+}
+
+func lookupLocations(ctx context.Context, ips []string) map[string]string {
+	out := make(map[string]string)
+	seen := make(map[string]bool)
+	valid := make([]string, 0, len(ips))
+	for _, raw := range ips {
+		ip := net.ParseIP(strings.TrimSpace(raw))
+		if ip == nil || ip.To4() == nil {
+			continue
+		}
+		clean := ip.To4().String()
+		if !seen[clean] {
+			seen[clean] = true
+			valid = append(valid, clean)
+		}
+	}
+	if len(valid) == 0 {
+		return out
+	}
+
+	reqCtx, cancel := context.WithTimeout(ctx, 4500*time.Millisecond)
+	defer cancel()
+
+	url := "https://get.geojs.io/v1/ip/geo.json?ip=" + strings.Join(valid, ",")
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, url, nil)
+	if err != nil {
+		return out
+	}
+	req.Header.Set("User-Agent", "SkyCurrent/1.0")
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return out
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return out
+	}
+
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 256*1024))
+	if err != nil {
+		return out
+	}
+
+	type geoEntry struct {
+		IP          string `json:"ip"`
+		City        string `json:"city"`
+		Region      string `json:"region"`
+		CountryCode string `json:"country_code"`
+		Country     string `json:"country"`
+	}
+
+	var entries []geoEntry
+	if err := json.Unmarshal(body, &entries); err != nil {
+		var single geoEntry
+		if err2 := json.Unmarshal(body, &single); err2 == nil && single.IP != "" {
+			entries = []geoEntry{single}
+		} else {
+			return out
+		}
+	}
+
+	for _, e := range entries {
+		if e.IP == "" {
+			continue
+		}
+		city := strings.TrimSpace(e.City)
+		region := strings.TrimSpace(e.Region)
+		cc := strings.TrimSpace(e.CountryCode)
+		country := strings.TrimSpace(e.Country)
+
+		var label string
+		switch {
+		case city != "" && cc != "":
+			label = city + ", " + cc
+		case region != "" && cc != "":
+			label = region + ", " + cc
+		case city != "":
+			label = city
+		case country != "":
+			label = country
+		}
+		if label != "" {
+			out[e.IP] = label
+		}
+	}
+	return out
 }

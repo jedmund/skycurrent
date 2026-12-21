@@ -12,8 +12,32 @@ struct SettingsView: View {
                     }
                 }
                 .pickerStyle(.menu)
+
+                Toggle("Launch at Login", isOn: Binding(
+                    get: { store.launchAtLogin },
+                    set: { store.setLaunchAtLogin($0) }
+                ))
+
+                if store.launchAtLoginRequiresApproval {
+                    HStack {
+                        Text("Approve SkyCurrent in System Settings → Login Items.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Open Login Items") {
+                            SystemIntegration.openLoginItemsSettings()
+                        }
+                        .controlSize(.small)
+                    }
+                }
+
+                if let err = store.launchAtLoginError {
+                    Text(err)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                }
             } header: {
-                Text("Appearance")
+                Text("General")
             } footer: {
                 Text(displayModeFooter)
             }
@@ -35,10 +59,12 @@ struct SettingsView: View {
                     }
                     .pickerStyle(.menu)
                 }
+
+                Toggle("Hide Chromium flag warning banner", isOn: $store.hideUnsupportedFlagBanner)
             } header: {
                 Text("Browser")
             } footer: {
-                Text("Shown on the primary Launch button. Use the menu next to the Launch button to open a PoP in another browser without changing your default.")
+                Text("Adds --test-type when launching a browser to hide Chromium's \"unsupported command-line flag\" banner. Best used with a dedicated Granblue browser.")
             }
 
             if !store.sortedActiveRoutes.isEmpty {
@@ -60,6 +86,27 @@ struct SettingsView: View {
                 }
             }
 
+            if !store.customIPs.isEmpty {
+                Section("Saved Custom IPs") {
+                    ForEach(store.customIPs, id: \.self) { ip in
+                        HStack {
+                            Text(ip)
+                                .font(.system(.callout, design: .monospaced))
+                                .textSelection(.enabled)
+                            Spacer()
+                            Button(role: .destructive) {
+                                store.removeCustomIP(ip)
+                            } label: {
+                                Image(systemName: "trash")
+                                    .font(.caption)
+                            }
+                            .buttonStyle(.borderless)
+                            .help("Remove \(ip)")
+                        }
+                    }
+                }
+            }
+
             Section {
                 HStack {
                     Text("Version")
@@ -71,8 +118,11 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 460)
+        .frame(width: 470)
         .fixedSize(horizontal: false, vertical: true)
+        .onAppear {
+            store.refreshLaunchAtLoginState()
+        }
     }
 
     private var versionLabel: String {

@@ -15,6 +15,9 @@ final class SkyCurrentAppDelegate: NSObject, NSApplicationDelegate {
         store.onDisplayModeChanged = { [weak controller] in
             controller?.syncVisibility()
         }
+        store.onMenuBarIconNeedsUpdate = { [weak controller] in
+            controller?.updateStatusIcon()
+        }
 
         if mode == .menuBarOnly {
             // In menu-bar-only mode, don't pop open the main window on cold start

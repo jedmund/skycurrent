@@ -745,6 +745,67 @@ table.fluent-table {
   text-underline-offset: 2px;
 }
 
+.alert-pill {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 320px;
+  height: 34px;
+  padding: 0 11px;
+  border-radius: var(--radius-card);
+  background: var(--caution-soft);
+  border: 1px solid transparent;
+  color: var(--caution-text);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.alert-pill.critical {
+  background: var(--danger-soft);
+  color: var(--danger-text);
+}
+
+.alert-pill span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.alert-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: var(--radius-control);
+  background: var(--caution-soft);
+  color: var(--caution-text);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.alert-banner.critical {
+  background: var(--danger-soft);
+  color: var(--danger-text);
+}
+
+.alert-banner button {
+  margin-left: auto;
+  appearance: none;
+  padding: 3px 9px;
+  border-radius: var(--radius-control);
+  border: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
 /* Collapsible Right Inspector Pane (Win11 Fluent 2 Card) */
 .inspector-pane {
   width: 344px;
@@ -1224,6 +1285,8 @@ table.fluent-table {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  max-height: 74vh;
+  overflow-y: auto;
 }
 
 .dialog-title {
@@ -1426,6 +1489,99 @@ table.fluent-table {
   font-size: 11.5px;
   color: var(--text-tertiary);
   font-variant-numeric: tabular-nums;
+}
+
+/* Native Windows 11 Fluent ToggleSwitch */
+.fluent-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 11px;
+  border-radius: var(--radius-control);
+  background: var(--card-bg-secondary);
+  border: 1px solid var(--stroke-card);
+  cursor: pointer;
+}
+
+.fluent-toggle-label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+.fluent-toggle-sub {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  line-height: 1.35;
+}
+
+.fluent-switch {
+  position: relative;
+  width: 40px;
+  height: 20px;
+  flex-shrink: 0;
+}
+
+.fluent-switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+  position: absolute;
+}
+
+.fluent-switch-track {
+  position: absolute;
+  inset: 0;
+  border-radius: 99px;
+  border: 1px solid var(--text-tertiary);
+  background: transparent;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.fluent-switch-track::after {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 12px;
+  height: 12px;
+  border-radius: 99px;
+  background: var(--text-secondary);
+  transition: transform 120ms ease, background-color 120ms ease;
+}
+
+.fluent-switch input:checked + .fluent-switch-track {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.fluent-switch input:checked + .fluent-switch-track::after {
+  transform: translate(20px, -50%);
+  background: var(--accent-text);
+}
+
+.icon-remove-btn {
+  appearance: none;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.icon-remove-btn:hover {
+  background: var(--danger-soft);
+  color: var(--danger-text);
 }
 
 /* Live pulsing indicator */

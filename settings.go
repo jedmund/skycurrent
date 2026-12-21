@@ -6,30 +6,42 @@ import (
 	"path/filepath"
 )
 
-type appSettings struct {
-	DefaultBrowserID string `json:"defaultBrowserId"`
+type AppSettings struct {
+	DefaultBrowserID string   `json:"defaultBrowserId"`
+	CustomIPs        []string `json:"customIps,omitempty"`
+	HideFlagBanner   bool     `json:"hideFlagBanner,omitempty"`
+	PinnedAt         string   `json:"pinnedAt,omitempty"`
 }
 
-func settingsFilePath() string {
-	cfgDir, err := os.UserConfigDir()
-	if err != nil || cfgDir == "" {
-		cfgDir = os.TempDir()
-	}
-	return filepath.Join(cfgDir, "SkyCurrent", "settings.json")
-}
-
-func loadSettings() appSettings {
-	var s appSettings
-	data, err := os.ReadFile(settingsFilePath())
+func settingsFilePath() (string, error) {
+	dir, err := os.UserConfigDir()
 	if err != nil {
-		return s
+		return "", err
 	}
-	_ = json.Unmarshal(data, &s)
+	return filepath.Join(dir, "SkyCurrent", "settings.json"), nil
+}
+
+func loadSettings() AppSettings {
+	p, err := settingsFilePath()
+	if err != nil {
+		return AppSettings{}
+	}
+	data, err := os.ReadFile(p)
+	if err != nil {
+		return AppSettings{}
+	}
+	var s AppSettings
+	if err := json.Unmarshal(data, &s); err != nil {
+		return AppSettings{}
+	}
 	return s
 }
 
-func saveSettings(s appSettings) error {
-	p := settingsFilePath()
+func saveSettings(s AppSettings) error {
+	p, err := settingsFilePath()
+	if err != nil {
+		return err
+	}
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return err
 	}

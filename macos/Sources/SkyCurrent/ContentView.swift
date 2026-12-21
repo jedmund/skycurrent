@@ -3,6 +3,8 @@ import SwiftUI
 struct ContentView: View {
     @Bindable var store: SkyCurrentStore
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         SplitInspectorContainer(
@@ -209,6 +211,10 @@ struct ContentView: View {
             if newVal != nil && !store.isScanning {
                 store.userPickedIP = true
             }
+        }
+        .onAppear {
+            store.openMainWindowHandler = { openWindow(id: "main") }
+            store.openSettingsWindowHandler = { openSettings() }
         }
         .task {
             store.ensureInitialScanStarted()

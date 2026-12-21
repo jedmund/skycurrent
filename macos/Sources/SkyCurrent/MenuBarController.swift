@@ -1,0 +1,431 @@
+import AppKit
+import SwiftUI
+
+/// Native AppKit `NSStatusItem` + `NSMenu` controller so every row, submenu,
+/// and shortcut gets genuine macOS Liquid Glass hover highlights and keyboard tracking.
+@MainActor
+final class MenuBarController: NSObject, NSMenuDelegate {
+    private let store: SkyCurrentStore
+    private var statusItem: NSStatusItem?
+    private let menu = NSMenu()
+    private var observationTask: Task<Void, Never>?
+
+    init(store: SkyCurrentStore) {
+        self.store = store
+        super.init()
+        menu.delegate = self
+        menu.autoenablesItems = false
+        syncVisibility()
+    }
+
+    func syncVisibility() {
+        if store.displayMode.showsMenuBar {
+            if statusItem == nil {
+                let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+                if let button = item.button {
+                    let img = NSImage(systemSymbolName: "wind", accessibilityDescription: "SkyCurrent")
+                    img?.isTemplate = true
+                    button.image = img
+                    button.toolTip = "SkyCurrent"
+                }
+                item.menu = menu
+                statusItem = item
+            }
+        } else if let existing = statusItem {
+            NSStatusBar.system.removeStatusItem(existing)
+            statusItem = nil
+        }
+    }
+
+    // MARK: - NSMenuDelegate
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        store.ensureInitialScanStarted()
+        menu.removeAllItems()
+
+        // 1. Top status header card (custom SwiftUI view hosted cleanly in NSMenu)
+        let headerItem = NSMenuItem()
+        let headerView = MenuBarHeaderView(store: store)
+        let hosting = NSHostingView(rootView: headerView)
+        let targetWidth: CGFloat = 292
+        let size = hosting.fittingSize
+        hosting.frame = NSRect(x: 0, y: 0, width: targetWidth, height: max(size.height, 44))
+        headerItem.view = hosting
+        menu.addItem(headerItem)
+
+        menu.addItem(.separator())
+
+        // 2. One-click quick launch for the fastest PoP
+        if let best = store.bestResult, let defBrowser = store.defaultBrowser {
+            let quickItem = NSMenuItem(
+                title: String(format: "Launch %@ → %@ (%.1f ms)", defBrowser.name, best.ip, best.originTtfbMs),
+                action: #selector(handleLaunchAction(_:)),
+                keyEquivalent: ""
+            )
+            quickItem.target = self
+            quickItem.image = defBrowser.menuIcon
+            quickItem.representedObject = LaunchPayload(browser: defBrowser, ip: best.ip)
+            menu.addItem(quickItem)
+            menu.addItem(.separator())
+        }
+
+        // 3. Top Akamai PoPs (each row has native hover highlight + cascading submenu)
+        let pops = topMenuPoPs()
+        menu.addItem(.sectionHeader(title: "Akamai PoPs"))
+
+        if pops.isEmpty {
+            let emptyItem = NSMenuItem(
+                title: store.isScanning ? "Benchmarking Akamai PoPs…" : "No PoPs scanned yet",
+                action: nil,
+                keyEquivalent: ""
+            )
+            emptyItem.isEnabled = false
+            menu.addItem(emptyItem)
+        } else {
+            for pop in pops {
+                menu.addItem(makePoPMenuItem(pop, menuWidth: targetWidth))
+            }
+        }
+
+        menu.addItem(.separator())
+
+        // 4. Primary app actions (with native hover & right-aligned shortcuts)
+        let openItem = NSMenuItem(title: "Open SkyCurrent", action: #selector(handleOpenWindow), keyEquivalent: "")
+        openItem.target = self
+        menu.addItem(openItem)
+
+        let scanItem = NSMenuItem(
+            title: store.isScanning ? "Scanning…" : "Scan Akamai PoPs",
+            action: #selector(handleScan),
+            keyEquivalent: "r"
+        )
+        scanItem.keyEquivalentModifierMask = .command
+        scanItem.target = self
+        scanItem.isEnabled = !store.isScanning
+        menu.addItem(scanItem)
+
+        if let pinned = store.pinnedIP {
+            let unpinItem = NSMenuItem(
+                title: "Unpin /etc/hosts (\(pinned))",
+                action: #selector(handleUnpin),
+                keyEquivalent: ""
+            )
+            unpinItem.target = self
+            unpinItem.isEnabled = !store.isPinBusy
+            menu.addItem(unpinItem)
+        }
+
+        menu.addItem(.separator())
+
+        let settingsItem = NSMenuItem(title: "Settings…", action: #selector(handleOpenSettings), keyEquivalent: ",")
+        settingsItem.keyEquivalentModifierMask = .command
+        settingsItem.target = self
+        menu.addItem(settingsItem)
+
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
+        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
+        let aboutItem = NSMenuItem(
+            title: "About SkyCurrent (v\(version) build \(build))",
+            action: #selector(handleAbout),
+            keyEquivalent: ""
+        )
+        aboutItem.target = self
+        menu.addItem(aboutItem)
+
+        let quitItem = NSMenuItem(title: "Quit SkyCurrent", action: #selector(handleQuit), keyEquivalent: "q")
+        quitItem.keyEquivalentModifierMask = .command
+        quitItem.target = self
+        menu.addItem(quitItem)
+    }
+
+    // MARK: - PoP Item & Cascading Submenu
+
+    private func topMenuPoPs() -> [ProbeResult] {
+        let sorted = store.results
+            .filter { $0.error == nil && $0.originTtfbMs > 0 }
+            .sorted { $0.originTtfbMs < $1.originTtfbMs }
+        var seen: Set<String> = []
+        var picked: [ProbeResult] = []
+        for item in sorted {
+            if !seen.contains(item.subnetPrefix)
+                || item.ip == store.pinnedIP
+                || !store.activeBrowsers(for: item.ip).isEmpty
+            {
+                seen.insert(item.subnetPrefix)
+                picked.append(item)
+            }
+            if picked.count >= 6 { break }
+        }
+        return picked
+    }
+
+    private func makePoPMenuItem(_ pop: ProbeResult, menuWidth: CGFloat) -> NSMenuItem {
+        let item = NSMenuItem(title: pop.ip, action: nil, keyEquivalent: "")
+        item.attributedTitle = formattedPoPTitle(pop, width: menuWidth)
+
+        if let activeBrowser = store.activeBrowsers(for: pop.ip).first {
+            item.image = activeBrowser.menuIcon
+        }
+
+        // Cascading native submenu on hover
+        let sub = NSMenu()
+        sub.autoenablesItems = false
+
+        if let def = store.defaultBrowser {
+            let launchDef = NSMenuItem(
+                title: "Launch in \(def.name)",
+                action: #selector(handleLaunchAction(_:)),
+                keyEquivalent: ""
+            )
+            launchDef.target = self
+            launchDef.image = def.menuIcon
+            launchDef.representedObject = LaunchPayload(browser: def, ip: pop.ip)
+            sub.addItem(launchDef)
+        }
+
+        for other in store.alternateBrowsers {
+            let openOther = NSMenuItem(
+                title: "Open in \(other.name)",
+                action: #selector(handleLaunchAction(_:)),
+                keyEquivalent: ""
+            )
+            openOther.target = self
+            openOther.image = other.menuIcon
+            openOther.representedObject = LaunchPayload(browser: other, ip: pop.ip)
+            sub.addItem(openOther)
+        }
+
+        if !store.browsers.isEmpty {
+            sub.addItem(.separator())
+        }
+
+        let inspectItem = NSMenuItem(
+            title: "Inspect in Window",
+            action: #selector(handleInspectAction(_:)),
+            keyEquivalent: ""
+        )
+        inspectItem.target = self
+        inspectItem.representedObject = pop.ip
+        sub.addItem(inspectItem)
+
+        let copyItem = NSMenuItem(
+            title: "Copy Launch Flag",
+            action: #selector(handleCopyFlagAction(_:)),
+            keyEquivalent: ""
+        )
+        copyItem.target = self
+        copyItem.representedObject = pop.ip
+        sub.addItem(copyItem)
+
+        let isPinned = store.pinnedIP == pop.ip
+        let pinItem = NSMenuItem(
+            title: isPinned ? "Remove /etc/hosts Pin" : "Pin to /etc/hosts…",
+            action: #selector(handleTogglePinAction(_:)),
+            keyEquivalent: ""
+        )
+        pinItem.target = self
+        pinItem.representedObject = pop.ip
+        pinItem.isEnabled = !store.isPinBusy
+        sub.addItem(pinItem)
+
+        item.submenu = sub
+        return item
+    }
+
+    private func formattedPoPTitle(_ pop: ProbeResult, width: CGFloat) -> NSAttributedString {
+        let paragraph = NSMutableParagraphStyle()
+        let rightStop = NSTextTab(textAlignment: .right, location: width - 48)
+        paragraph.tabStops = [rightStop]
+
+        let attr = NSMutableAttributedString()
+
+        let ipAttrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.monospacedSystemFont(ofSize: 12.5, weight: .medium),
+            .paragraphStyle: paragraph,
+        ]
+        attr.append(NSAttributedString(string: pop.ip, attributes: ipAttrs))
+
+        let tag: String? = if store.pinnedIP == pop.ip {
+            "  Pinned"
+        } else if store.bestResult?.ip == pop.ip {
+            "  Best"
+        } else if pop.isCurrent {
+            "  Current"
+        } else {
+            nil
+        }
+
+        if let tag {
+            let tagColor: NSColor = if store.pinnedIP == pop.ip {
+                .systemOrange
+            } else if store.bestResult?.ip == pop.ip {
+                .systemGreen
+            } else {
+                .systemBlue
+            }
+            attr.append(NSAttributedString(string: tag, attributes: [
+                .font: NSFont.systemFont(ofSize: 11, weight: .semibold),
+                .foregroundColor: tagColor,
+                .paragraphStyle: paragraph,
+            ]))
+        }
+
+        let optimal = store.isOptimal(pop)
+        let msColor: NSColor = optimal ? .systemGreen : .secondaryLabelColor
+        let msWeight: NSFont.Weight = optimal ? .semibold : .regular
+        attr.append(NSAttributedString(
+            string: String(format: "\t%.1f ms", pop.originTtfbMs),
+            attributes: [
+                .font: NSFont.monospacedDigitSystemFont(ofSize: 12.5, weight: msWeight),
+                .foregroundColor: msColor,
+                .paragraphStyle: paragraph,
+            ]
+        ))
+
+        return attr
+    }
+
+    // MARK: - Actions
+
+    @objc private func handleLaunchAction(_ sender: NSMenuItem) {
+        guard let payload = sender.representedObject as? LaunchPayload else { return }
+        store.launchBrowserFromMenuBar(payload.browser, ip: payload.ip)
+    }
+
+    @objc private func handleInspectAction(_ sender: NSMenuItem) {
+        guard let ip = sender.representedObject as? String else { return }
+        store.userPickedIP = true
+        store.selectedIP = ip
+        store.isInspectorPresented = true
+        store.openMainWindow()
+    }
+
+    @objc private func handleCopyFlagAction(_ sender: NSMenuItem) {
+        guard let ip = sender.representedObject as? String else { return }
+        let flag = SystemIntegration.launchFlag(for: ip)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(flag, forType: .string)
+    }
+
+    @objc private func handleTogglePinAction(_ sender: NSMenuItem) {
+        guard let ip = sender.representedObject as? String else { return }
+        if store.pinnedIP == ip {
+            store.unpinHosts()
+        } else {
+            store.pinHosts(ip: ip)
+        }
+    }
+
+    @objc private func handleOpenWindow() {
+        store.openMainWindow()
+    }
+
+    @objc private func handleScan() {
+        store.startScan()
+    }
+
+    @objc private func handleUnpin() {
+        store.unpinHosts()
+    }
+
+    @objc private func handleOpenSettings() {
+        store.openSettingsWindow()
+    }
+
+    @objc private func handleAbout() {
+        NSApp.activate(ignoringOtherApps: true)
+        NSApp.orderFrontStandardAboutPanel(nil)
+    }
+
+    @objc private func handleQuit() {
+        NSApp.terminate(nil)
+    }
+}
+
+private final class LaunchPayload: NSObject {
+    let browser: BrowserApp
+    let ip: String
+
+    init(browser: BrowserApp, ip: String) {
+        self.browser = browser
+        self.ip = ip
+    }
+}
+
+// MARK: - Custom Header View Hosted Inside NSMenu
+
+private struct MenuBarHeaderView: View {
+    var store: SkyCurrentStore
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("SkyCurrent")
+                    .font(.system(size: 13.5, weight: .semibold))
+                Spacer()
+                Text(headerMetric)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+
+            if !store.sortedActiveRoutes.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(store.sortedActiveRoutes) { route in
+                        HStack(spacing: 6) {
+                            Image(nsImage: route.browser.menuIcon)
+                            Text(route.browser.name)
+                                .font(.system(size: 11.5, weight: .medium))
+                            Spacer()
+                            Text(route.ip)
+                                .font(.system(size: 11.5, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            } else if let best = store.bestResult, let cur = store.currentResult, cur.error == nil {
+                let gain = cur.originTtfbMs - best.originTtfbMs
+                if best.ip != cur.ip && gain >= 8 {
+                    Text(String(format: "%@ is %.0f ms faster than current", best.ip, gain))
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(windAccentColor)
+                } else {
+                    Text(String(format: "Current route (%.0f ms) is already optimal", cur.originTtfbMs))
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(windAccentColor)
+                }
+            } else if store.isScanning {
+                Text(store.scanTotal > 0 ? "Testing \(store.scanCompleted) of \(store.scanTotal) PoPs…" : "Discovering Akamai PoPs…")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.secondary)
+            }
+
+            if let pinned = store.pinnedIP {
+                HStack(spacing: 5) {
+                    Image(systemName: "pin.fill")
+                        .font(.system(size: 10))
+                    Text("Hosts pinned to \(pinned)")
+                        .font(.system(size: 11.5, design: .monospaced))
+                }
+                .foregroundStyle(.orange)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .frame(width: 292, alignment: .leading)
+    }
+
+    private var headerMetric: String {
+        if let base = store.baseline, base.ttfbMs > 0 {
+            return String(format: "AWS Tokyo %.1f ms", base.ttfbMs)
+        }
+        return SkyCurrentConfig.targetHost
+    }
+
+    private var windAccentColor: Color {
+        colorScheme == .dark
+            ? Color(red: 0.24, green: 0.89, blue: 0.54)
+            : Color(red: 0.0, green: 0.45, blue: 0.28)
+    }
+}

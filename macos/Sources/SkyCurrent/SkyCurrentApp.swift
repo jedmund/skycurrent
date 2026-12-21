@@ -1,10 +1,21 @@
 import AppKit
 import SwiftUI
 
+@MainActor
 final class SkyCurrentAppDelegate: NSObject, NSApplicationDelegate {
+    let store = SkyCurrentStore()
+    private var menuBarController: MenuBarController?
+
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let mode = AppDisplayMode.loadSaved()
+        let mode = store.displayMode
         NSApp.setActivationPolicy(mode.activationPolicy)
+
+        let controller = MenuBarController(store: store)
+        menuBarController = controller
+        store.onDisplayModeChanged = { [weak controller] in
+            controller?.syncVisibility()
+        }
+
         if mode == .menuBarOnly {
             // In menu-bar-only mode, don't pop open the main window on cold start
             DispatchQueue.main.async {
@@ -23,19 +34,8 @@ final class SkyCurrentAppDelegate: NSObject, NSApplicationDelegate {
 @main
 struct SkyCurrentApp: App {
     @NSApplicationDelegateAdaptor(SkyCurrentAppDelegate.self) private var appDelegate
-    @State private var store = SkyCurrentStore()
 
-    private var isMenuBarInserted: Binding<Bool> {
-        Binding(
-            get: { store.displayMode.showsMenuBar },
-            set: { inserted in
-                if !inserted && store.displayMode.showsMenuBar {
-                    // Guard against the user dragging the icon off the menu bar in menu-bar-only mode
-                    store.displayMode = .dockOnly
-                }
-            }
-        )
-    }
+    private var store: SkyCurrentStore { appDelegate.store }
 
     var body: some Scene {
         Window("SkyCurrent", id: "main") {
@@ -86,13 +86,6 @@ struct SkyCurrentApp: App {
                 .disabled(store.pinnedIP == nil || store.isPinBusy)
             }
         }
-
-        MenuBarExtra(isInserted: isMenuBarInserted) {
-            MenuBarView(store: store)
-        } label: {
-            Label("SkyCurrent", systemImage: "wind")
-        }
-        .menuBarExtraStyle(.window)
 
         Settings {
             SettingsView(store: store)

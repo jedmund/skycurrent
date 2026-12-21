@@ -34,8 +34,12 @@ final class SkyCurrentStore {
             guard displayMode != oldValue else { return }
             UserDefaults.standard.set(displayMode.rawValue, forKey: AppDisplayMode.userDefaultsKey)
             applyActivationPolicy()
+            onDisplayModeChanged?()
         }
     }
+    var onDisplayModeChanged: (() -> Void)?
+    var openMainWindowHandler: (() -> Void)?
+    var openSettingsWindowHandler: (() -> Void)?
     var activeBrowserRoutes: [String: ActiveBrowserRoute] = [:]
     var pinnedIP: String?
     var customIPs: [String] = []
@@ -230,6 +234,53 @@ final class SkyCurrentStore {
         if results.isEmpty && !isScanning {
             startScan()
         }
+    }
+
+    func openMainWindow() {
+        if let handler = openMainWindowHandler {
+            handler()
+        } else if let win = NSApp.windows.first(where: { $0.identifier?.rawValue == "main" }) {
+            win.makeKeyAndOrderFront(nil)
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        DispatchQueue.main.async {
+            NSApp.activate(ignoringOtherApps: true)
+            NSApp.windows.first(where: { $0.identifier?.rawValue == "main" })?.makeKeyAndOrderFront(nil)
+        }
+    }
+
+    func openSettingsWindow() {
+        if let handler = openSettingsWindowHandler {
+            handler()
+        } else if let appMenu = NSApp.mainMenu?.items.first?.submenu,
+                  let settingsItem = appMenu.items.first(where: { $0.keyEquivalent == "," }),
+                  let action = settingsItem.action {
+            NSApp.sendAction(action, to: settingsItem.target, from: settingsItem)
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        DispatchQueue.main.async {
+            NSApp.activate(ignoringOtherApps: true)
+        }
+    }
+
+    func launchBrowserFromMenuBar(_ browser: BrowserApp, ip: String) {
+        if SystemIntegration.isBrowserRunning(browser) {
+            NSApp.activate(ignoringOtherApps: true)
+            let alert = NSAlert()
+            alert.alertStyle = .informational
+            alert.messageText = "Restart \(browser.name)?"
+            alert.informativeText = "\(browser.name) is currently running. Chromium browsers only apply custom Akamai routing when launched fresh.\n\nQuit and relaunch with your default profile routed to \(ip)?"
+            alert.addButton(withTitle: "Restart \(browser.name)")
+            alert.addButton(withTitle: "Cancel")
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+
+            pendingRestartBrowser = browser
+            pendingRestartIP = ip
+            confirmRestartAndLaunch()
+            return
+        }
+
+        requestLaunchBrowser(browser, ip: ip)
     }
 
     // MARK: - Actions

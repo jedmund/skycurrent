@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+MACOS_DIR="$ROOT_DIR/macos"
+APP_BUNDLE="$ROOT_DIR/build/bin/SkyCurrent.app"
+CONTENTS_DIR="$APP_BUNDLE/Contents"
+MACOS_BIN_DIR="$CONTENTS_DIR/MacOS"
+RESOURCES_DIR="$CONTENTS_DIR/Resources"
+
+echo "Building native SwiftUI SkyCurrent for macOS..."
+cd "$MACOS_DIR"
+swift build -c release
+
+BIN_PATH="$(swift build -c release --show-bin-path)/SkyCurrent"
+if [ ! -f "$BIN_PATH" ]; then
+  echo "Error: compiled binary not found at $BIN_PATH" >&2
+  exit 1
+fi
+
+rm -rf "$APP_BUNDLE"
+mkdir -p "$MACOS_BIN_DIR" "$RESOURCES_DIR"
+cp "$BIN_PATH" "$MACOS_BIN_DIR/SkyCurrent"
+chmod +x "$MACOS_BIN_DIR/SkyCurrent"
+
+# Build AppIcon.icns from build/appicon.png
+ICONSET_DIR="$(mktemp -d)/AppIcon.iconset"
+mkdir -p "$ICONSET_DIR"
+SRC_ICON="$ROOT_DIR/build/appicon.png"
+
+for size in 16 32 128 256 512; do
+  sips -z "$size" "$size" "$SRC_ICON" --out "$ICONSET_DIR/icon_${size}x${size}.png" >/dev/null
+  size2=$((size * 2))
+  sips -z "$size2" "$size2" "$SRC_ICON" --out "$ICONSET_DIR/icon_${size}x${size}@2x.png" >/dev/null
+done
+iconutil -c icns "$ICONSET_DIR" -o "$RESOURCES_DIR/AppIcon.icns"
+rm -rf "$(dirname "$ICONSET_DIR")"
+
+cat > "$CONTENTS_DIR/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+    <key>CFBundleDisplayName</key>
+    <string>SkyCurrent</string>
+    <key>CFBundleExecutable</key>
+    <string>SkyCurrent</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
+    <key>CFBundleIdentifier</key>
+    <string>com.jedmund.skycurrent</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>SkyCurrent</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>1.0.0</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>26.0</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSSupportsAutomaticGraphicsSwitching</key>
+    <true/>
+</dict>
+</plist>
+PLIST
+
+codesign --force --deep --sign - "$APP_BUNDLE" >/dev/null 2>&1 || true
+echo "Built native macOS app at: $APP_BUNDLE"
+ls -lh "$MACOS_BIN_DIR/SkyCurrent"

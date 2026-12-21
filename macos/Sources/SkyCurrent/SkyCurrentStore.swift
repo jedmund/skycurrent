@@ -1,0 +1,528 @@
+import AppKit
+import Foundation
+import Observation
+import SwiftUI
+
+@MainActor
+@Observable
+final class SkyCurrentStore {
+    var baseline: BaselineResult?
+    var results: [ProbeResult] = []
+    var selectedIP: String? {
+        didSet {
+            if selectedIP != oldValue {
+                handleSelectionChange(to: selectedIP)
+            }
+        }
+    }
+    var userPickedIP = false
+    var filterMode: FilterMode = .all
+    var isInspectorPresented = false
+    var isInspectorToolbarVisible = false
+    var sortOrder: [KeyPathComparator<ProbeResult>] = [
+        KeyPathComparator(\ProbeResult.sortOriginKey, order: .forward)
+    ]
+
+    var browsers: [BrowserApp] = []
+    var defaultBrowserID: String = "" {
+        didSet {
+            UserDefaults.standard.set(defaultBrowserID, forKey: "defaultBrowserID")
+        }
+    }
+    var activeBrowserRoutes: [String: ActiveBrowserRoute] = [:]
+    var pinnedIP: String?
+    var customIPs: [String] = []
+
+    var isScanning = false
+    var scanCompleted = 0
+    var scanTotal = 0
+    var scanPhaseMessage = ""
+    var scannedAtText = ""
+
+    var retestingIP: String?
+    var isPinBusy = false
+
+    var isLiveActive = false
+    var liveIP: String?
+    var liveSamples: [LiveSample] = []
+
+    var statusText = "Ready"
+    var statusIsError = false
+    var statusIsPositive = false
+
+    // Dialog / sheet state
+    var showCustomIPSheet = false
+    var customIPInput = ""
+    var customIPError: String?
+    var isProbingCustomIP = false
+
+    var pendingRestartBrowser: BrowserApp?
+    var pendingRestartIP: String?
+    var showRestartAlert = false
+
+    private var scanTask: Task<Void, Never>?
+    private var liveTask: Task<Void, Never>?
+    private var statusResetTask: Task<Void, Never>?
+    private var workspaceObserver: NSObjectProtocol?
+
+    init() {
+        let detected = SystemIntegration.detectBrowsers()
+        browsers = detected
+
+        let savedID = UserDefaults.standard.string(forKey: "defaultBrowserID") ?? ""
+        if detected.contains(where: { $0.id == savedID }) {
+            defaultBrowserID = savedID
+        } else {
+            defaultBrowserID = detected.first?.id ?? ""
+        }
+
+        pinnedIP = SystemIntegration.readPinnedIP()
+        activeBrowserRoutes = SystemIntegration.detectActiveBrowserRoutes(browsers: detected)
+
+        workspaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didTerminateApplicationNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
+            let terminatedURL = app.bundleURL?.standardizedFileURL
+            let terminatedBundleID = app.bundleIdentifier
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                let matchingIDs = self.activeBrowserRoutes.values
+                    .filter { route in
+                        if let terminatedURL {
+                            return route.browser.appURL.standardizedFileURL == terminatedURL
+                        }
+                        return terminatedBundleID != nil && route.browser.bundleID == terminatedBundleID
+                    }
+                    .filter { !SystemIntegration.isBrowserRunning($0.browser) }
+                    .map(\.browser.id)
+                for id in matchingIDs {
+                    self.activeBrowserRoutes.removeValue(forKey: id)
+                }
+            }
+        }
+    }
+
+    // MARK: - Derived State
+
+    var defaultBrowser: BrowserApp? {
+        browsers.first(where: { $0.id == defaultBrowserID }) ?? browsers.first
+    }
+
+    var alternateBrowsers: [BrowserApp] {
+        guard let def = defaultBrowser else { return browsers }
+        return browsers.filter { $0.id != def.id }
+    }
+
+    func activeBrowsers(for ip: String) -> [BrowserApp] {
+        activeBrowserRoutes.values
+            .filter { $0.ip == ip }
+            .sorted { $0.browser.name < $1.browser.name }
+            .map(\.browser)
+    }
+
+    var sortedActiveRoutes: [ActiveBrowserRoute] {
+        activeBrowserRoutes.values.sorted { $0.browser.name < $1.browser.name }
+    }
+
+    var bestResult: ProbeResult? {
+        results
+            .filter { $0.error == nil && $0.originTtfbMs > 0 }
+            .min(by: { $0.originTtfbMs < $1.originTtfbMs })
+    }
+
+    var currentResult: ProbeResult? {
+        let currents = results.filter { $0.isCurrent && $0.error == nil && $0.originTtfbMs > 0 }
+        if let fastestCurrent = currents.min(by: { $0.originTtfbMs < $1.originTtfbMs }) {
+            return fastestCurrent
+        }
+        return results.first(where: { $0.isCurrent })
+    }
+
+    var selectedResult: ProbeResult? {
+        guard let selectedIP else { return nil }
+        return results.first(where: { $0.ip == selectedIP })
+    }
+
+    var visibleResults: [ProbeResult] {
+        let sorted = results.sorted(using: sortOrder)
+        if filterMode == .all {
+            return sorted
+        }
+        var seen: Set<String> = []
+        var filtered: [ProbeResult] = []
+        for item in sorted {
+            let prefix = item.subnetPrefix
+            if !seen.contains(prefix) || item.ip == pinnedIP {
+                seen.insert(prefix)
+                filtered.append(item)
+            }
+        }
+        return filtered
+    }
+
+    var subtitleText: String {
+        if let baseline {
+            if baseline.error != nil {
+                return "AWS Tokyo error"
+            }
+            if baseline.ttfbMs > 0 {
+                return String(format: "AWS Tokyo %.1f ms", baseline.ttfbMs)
+            }
+        }
+        return SkyCurrentConfig.targetHost
+    }
+
+    var scanProgressFraction: Double {
+        guard isScanning else { return 0 }
+        guard scanTotal > 0 else { return 0.18 }
+        return min(1.0, 0.18 + (Double(scanCompleted) / Double(scanTotal)) * 0.82)
+    }
+
+    func isOptimal(_ result: ProbeResult) -> Bool {
+        guard result.error == nil, result.originTtfbMs > 0 else { return false }
+        if let base = baseline?.ttfbMs, base > 0 {
+            return (result.originTtfbMs - base) <= 30.0
+        }
+        return result.originTtfbMs <= 145.0
+    }
+
+    func isSlow(_ result: ProbeResult) -> Bool {
+        guard result.error == nil, result.originTtfbMs > 0 else { return true }
+        if let base = baseline?.ttfbMs, base > 0 {
+            return (result.originTtfbMs - base) > 80.0
+        }
+        return result.originTtfbMs > 200.0
+    }
+
+    // MARK: - Actions
+
+    func startScan() {
+        stopLiveMonitor()
+        scanTask?.cancel()
+
+        isScanning = true
+        results = []
+        selectedIP = nil
+        userPickedIP = false
+        scanCompleted = 0
+        scanTotal = 0
+        scanPhaseMessage = "Measuring AWS Tokyo baseline and discovering Akamai PoPs…"
+        setStatus(scanPhaseMessage)
+
+        let pinned = SystemIntegration.readPinnedIP()
+        pinnedIP = pinned
+        let customSnapshot = customIPs
+
+        scanTask = Task {
+            async let baselineTask = ProbeEngine.probeAWSBaseline()
+            async let discoveryTask = ProbeEngine.discoverCandidates(pinnedIP: pinned, customIPs: customSnapshot)
+
+            let (baseRes, (candidates, _)) = await (baselineTask, discoveryTask)
+            if Task.isCancelled { return }
+
+            self.baseline = baseRes
+            self.scanTotal = candidates.count
+            self.scanPhaseMessage = "Benchmarking \(candidates.count) Akamai edge IPs…"
+            self.setStatus(self.scanPhaseMessage)
+
+            let baseMs = baseRes.ttfbMs
+            let maxConcurrent = 2
+
+            await withTaskGroup(of: ProbeResult.self) { group in
+                var nextIdx = 0
+                for _ in 0..<min(maxConcurrent, candidates.count) {
+                    let cand = candidates[nextIdx]
+                    nextIdx += 1
+                    group.addTask {
+                        await ProbeEngine.probeEdgeIP(candidate: cand, baselineMs: baseMs, warmCount: 3)
+                    }
+                }
+
+                for await res in group {
+                    if Task.isCancelled { break }
+                    self.upsertResult(res)
+                    self.scanCompleted += 1
+                    self.scanPhaseMessage = "Tested \(self.scanCompleted) of \(self.scanTotal) PoPs…"
+                    self.setStatus(self.scanPhaseMessage)
+
+                    if !self.userPickedIP {
+                        self.selectedIP = self.bestResult?.ip ?? self.results.first?.ip
+                    }
+
+                    if nextIdx < candidates.count {
+                        let cand = candidates[nextIdx]
+                        nextIdx += 1
+                        group.addTask {
+                            await ProbeEngine.probeEdgeIP(candidate: cand, baselineMs: baseMs, warmCount: 3)
+                        }
+                    }
+                }
+            }
+
+            if Task.isCancelled { return }
+            self.isScanning = false
+            self.scannedAtText = Date().formatted(date: .omitted, time: .standard)
+            if !self.userPickedIP {
+                self.selectedIP = self.bestResult?.ip ?? self.results.first?.ip
+            }
+            self.setStatus("Scanned \(self.results.count) Akamai PoPs at \(self.scannedAtText)")
+        }
+    }
+
+    func retestSelected() {
+        guard let target = selectedResult, retestingIP == nil, !isScanning else { return }
+        retestingIP = target.ip
+        setStatus("Running 5 warm probes on \(target.ip)…")
+
+        let baseMs = baseline?.ttfbMs ?? 0
+        let cand = EdgeCandidate(
+            ip: target.ip,
+            sources: target.sources,
+            isCurrent: target.isCurrent,
+            isPinned: target.ip == pinnedIP
+        )
+
+        Task {
+            let updated = await ProbeEngine.probeEdgeIP(candidate: cand, baselineMs: baseMs, warmCount: 5)
+            self.upsertResult(updated)
+            self.retestingIP = nil
+            if let err = updated.error {
+                self.setStatus("Retest failed for \(updated.ip): \(err)", isError: true, autoResetSeconds: 4.5)
+            } else {
+                self.setStatus(
+                    String(format: "Retested %@: %.1f ms median (±%.1f ms)", updated.ip, updated.originTtfbMs, updated.jitterMs),
+                    isPositive: true,
+                    autoResetSeconds: 4.5
+                )
+            }
+        }
+    }
+
+    func probeCustomIP() {
+        let trimmed = customIPInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard ProbeEngine.isValidIPv4(trimmed) else {
+            customIPError = "Enter a valid IPv4 address (e.g. 23.214.22.228)"
+            return
+        }
+
+        customIPError = nil
+        isProbingCustomIP = true
+        if !customIPs.contains(trimmed) {
+            customIPs.append(trimmed)
+        }
+
+        let baseMs = baseline?.ttfbMs ?? 0
+        let cand = EdgeCandidate(
+            ip: trimmed,
+            sources: ["Custom"],
+            isCurrent: false,
+            isPinned: trimmed == pinnedIP
+        )
+
+        Task {
+            let res = await ProbeEngine.probeEdgeIP(candidate: cand, baselineMs: baseMs, warmCount: 5)
+            self.upsertResult(res)
+            self.userPickedIP = true
+            self.selectedIP = res.ip
+            self.isProbingCustomIP = false
+            self.customIPInput = ""
+            self.showCustomIPSheet = false
+            if let err = res.error {
+                self.setStatus("\(res.ip): \(err)", isError: true, autoResetSeconds: 4.5)
+            } else {
+                self.setStatus(
+                    String(format: "Added %@ (%.1f ms)", res.ip, res.originTtfbMs),
+                    isPositive: true,
+                    autoResetSeconds: 4.5
+                )
+            }
+        }
+    }
+
+    // MARK: - Live Monitor
+
+    func toggleLiveMonitor() {
+        guard let ip = selectedIP else { return }
+        if isLiveActive && liveIP == ip {
+            stopLiveMonitor()
+        } else {
+            startLiveMonitor(for: ip)
+        }
+    }
+
+    func startLiveMonitor(for ip: String) {
+        liveTask?.cancel()
+        isLiveActive = true
+        liveIP = ip
+        liveSamples = []
+
+        liveTask = Task {
+            for await sample in ProbeEngine.liveMonitorStream(ip: ip) {
+                if Task.isCancelled { break }
+                self.liveSamples.append(sample)
+                if self.liveSamples.count > 24 {
+                    self.liveSamples.removeFirst(self.liveSamples.count - 24)
+                }
+            }
+        }
+    }
+
+    func stopLiveMonitor() {
+        liveTask?.cancel()
+        liveTask = nil
+        isLiveActive = false
+        liveIP = nil
+    }
+
+    private func handleSelectionChange(to newIP: String?) {
+        guard let newIP else {
+            stopLiveMonitor()
+            return
+        }
+        if isLiveActive && liveIP != newIP {
+            startLiveMonitor(for: newIP)
+        }
+    }
+
+    // MARK: - Browser Launch (Default Profile + Graceful Restart Prompt + Active Tracking)
+
+    func requestLaunchDefaultBrowser() {
+        guard let browser = defaultBrowser, let ip = selectedIP else { return }
+        requestLaunchBrowser(browser, ip: ip)
+    }
+
+    func requestLaunchBrowser(_ browser: BrowserApp, ip: String) {
+        if SystemIntegration.isBrowserRunning(browser) {
+            pendingRestartBrowser = browser
+            pendingRestartIP = ip
+            showRestartAlert = true
+            return
+        }
+
+        Task {
+            do {
+                try await SystemIntegration.launchBrowser(browser, ip: ip)
+                self.activeBrowserRoutes[browser.id] = ActiveBrowserRoute(
+                    browser: browser,
+                    ip: ip,
+                    launchedAt: Date()
+                )
+                self.setStatus("Launched \(browser.name) routed to \(ip)", isPositive: true, autoResetSeconds: 4.5)
+            } catch {
+                self.setStatus("Could not launch \(browser.name): \(error.localizedDescription)", isError: true, autoResetSeconds: 5)
+            }
+        }
+    }
+
+    func confirmRestartAndLaunch() {
+        guard let browser = pendingRestartBrowser, let ip = pendingRestartIP else { return }
+        pendingRestartBrowser = nil
+        pendingRestartIP = nil
+
+        setStatus("Restarting \(browser.name) routed to \(ip)…")
+        Task {
+            do {
+                try await SystemIntegration.quitBrowserGracefully(browser)
+                try await SystemIntegration.launchBrowser(browser, ip: ip)
+                self.activeBrowserRoutes[browser.id] = ActiveBrowserRoute(
+                    browser: browser,
+                    ip: ip,
+                    launchedAt: Date()
+                )
+                self.setStatus("Restarted \(browser.name) with default profile routed to \(ip)", isPositive: true, autoResetSeconds: 5)
+            } catch {
+                self.setStatus(error.localizedDescription, isError: true, autoResetSeconds: 5)
+            }
+        }
+    }
+
+    func copyLaunchFlag() {
+        guard let ip = selectedIP else { return }
+        let flag = SystemIntegration.launchFlag(for: ip)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(flag, forType: .string)
+        setStatus("Copied launch flag for \(ip)", isPositive: true, autoResetSeconds: 3.5)
+    }
+
+    // MARK: - Hosts File Pinning
+
+    func togglePinSelected() {
+        guard let ip = selectedIP, !isPinBusy else { return }
+        if pinnedIP == ip {
+            unpinHosts()
+        } else {
+            pinHosts(ip: ip)
+        }
+    }
+
+    func pinHosts(ip: String) {
+        isPinBusy = true
+        setStatus("Requesting administrator permission to pin \(ip)…")
+        Task {
+            do {
+                let updatedPin = try await SystemIntegration.setPinnedIP(ip)
+                self.pinnedIP = updatedPin
+                self.syncPinnedFlags()
+                self.setStatus("Pinned \(ip) to /etc/hosts and flushed DNS", isPositive: true, autoResetSeconds: 5.5)
+            } catch {
+                self.setStatus(error.localizedDescription, isError: true, autoResetSeconds: 4.5)
+            }
+            self.isPinBusy = false
+        }
+    }
+
+    func unpinHosts() {
+        isPinBusy = true
+        setStatus("Removing SkyCurrent /etc/hosts pin…")
+        Task {
+            do {
+                let updatedPin = try await SystemIntegration.setPinnedIP(nil)
+                self.pinnedIP = updatedPin
+                self.syncPinnedFlags()
+                self.setStatus("Removed /etc/hosts pin and flushed DNS", isPositive: true, autoResetSeconds: 4.5)
+            } catch {
+                self.setStatus(error.localizedDescription, isError: true, autoResetSeconds: 4.5)
+            }
+            self.isPinBusy = false
+        }
+    }
+
+    // MARK: - Helpers
+
+    private func upsertResult(_ res: ProbeResult) {
+        var copy = res
+        copy.isPinned = (copy.ip == pinnedIP)
+        if let idx = results.firstIndex(where: { $0.ip == copy.ip }) {
+            results[idx] = copy
+        } else {
+            results.append(copy)
+        }
+    }
+
+    private func syncPinnedFlags() {
+        for idx in results.indices {
+            results[idx].isPinned = (results[idx].ip == pinnedIP)
+        }
+    }
+
+    func setStatus(_ message: String, isError: Bool = false, isPositive: Bool = false, autoResetSeconds: Double = 0) {
+        statusText = message
+        statusIsError = isError
+        statusIsPositive = isPositive
+        statusResetTask?.cancel()
+        if autoResetSeconds > 0 {
+            statusResetTask = Task {
+                try? await Task.sleep(for: .seconds(autoResetSeconds))
+                if Task.isCancelled { return }
+                self.statusText = self.scannedAtText.isEmpty
+                    ? "Ready"
+                    : "Scanned \(self.results.count) Akamai PoPs at \(self.scannedAtText)"
+                self.statusIsError = false
+                self.statusIsPositive = false
+            }
+        }
+    }
+}

@@ -1,0 +1,152 @@
+import AppKit
+import Foundation
+
+enum SkyCurrentConfig {
+    static let targetHost = "game.granbluefantasy.jp"
+    static let baselineHost = "dynamodb.ap-northeast-1.amazonaws.com"
+    static let probePathPrefix = "/r?t="
+    static let hostsMarkerStart = "# SkyCurrent start"
+    static let hostsMarkerEnd = "# SkyCurrent end"
+}
+
+enum FilterMode: String, CaseIterable, Identifiable {
+    case all = "All PoPs"
+    case clusters = "Best per /24"
+
+    var id: String { rawValue }
+}
+
+struct ResolverMeta: Sendable {
+    let address: String
+    let dohFriendly: Bool
+}
+
+enum ResolverCatalog {
+    static let publicResolvers: [(label: String, ip: String)] = [
+        ("Cloudflare", "1.1.1.1"),
+        ("Google DNS", "8.8.8.8"),
+        ("Quad9", "9.9.9.9"),
+        ("OpenDNS", "208.67.222.222"),
+        ("Level3", "4.2.2.1"),
+        ("AdGuard", "94.140.14.14"),
+        ("ControlD", "76.76.2.0"),
+        ("Quad101", "101.101.101.101"),
+        ("CleanBrowsing", "185.228.168.9"),
+        ("Verisign", "64.6.64.6"),
+    ]
+
+    static let dohRegions: [(label: String, subnet: String)] = [
+        ("DoH Tokyo", "133.242.0.0/24"),
+        ("DoH US West", "54.244.0.0/24"),
+        ("DoH Europe", "18.130.0.0/24"),
+    ]
+
+    static let metadata: [String: ResolverMeta] = [
+        "Google DNS": ResolverMeta(address: "8.8.8.8", dohFriendly: true),
+        "Cloudflare": ResolverMeta(address: "1.1.1.1", dohFriendly: true),
+        "Quad9": ResolverMeta(address: "9.9.9.9", dohFriendly: true),
+        "OpenDNS": ResolverMeta(address: "208.67.222.222", dohFriendly: true),
+        "Level3": ResolverMeta(address: "4.2.2.1", dohFriendly: false),
+        "AdGuard": ResolverMeta(address: "94.140.14.14", dohFriendly: true),
+        "ControlD": ResolverMeta(address: "76.76.2.0", dohFriendly: true),
+        "Quad101": ResolverMeta(address: "101.101.101.101", dohFriendly: false),
+        "CleanBrowsing": ResolverMeta(address: "185.228.168.9", dohFriendly: true),
+        "Verisign": ResolverMeta(address: "64.6.64.6", dohFriendly: false),
+    ]
+}
+
+struct EdgeCandidate: Sendable, Hashable {
+    let ip: String
+    let sources: [String]
+    let isCurrent: Bool
+    let isPinned: Bool
+}
+
+struct BaselineResult: Sendable, Equatable {
+    let host: String
+    let tcpMs: Double
+    let ttfbMs: Double
+    let error: String?
+}
+
+struct ProbeResult: Identifiable, Sendable, Equatable {
+    var id: String { ip }
+    let ip: String
+    let sources: [String]
+    let isCurrent: Bool
+    var isPinned: Bool
+    let edgePingMs: Double
+    let tlsMs: Double
+    let originTtfbMs: Double
+    let minTtfbMs: Double
+    let maxTtfbMs: Double
+    let jitterMs: Double
+    let deltaVsBaselineMs: Double
+    let originVerified: Bool
+    let statusCode: Int
+    let akamaiGrn: String
+    let samples: [Double]
+    let error: String?
+
+    var subnetPrefix: String {
+        let parts = ip.split(separator: ".")
+        guard parts.count == 4 else { return ip }
+        return "\(parts[0]).\(parts[1]).\(parts[2])"
+    }
+
+    var primaryResolverLabel: String {
+        let filtered = sources.filter { !$0.hasPrefix("DoH ") }
+        let list = filtered.isEmpty ? sources : filtered
+        guard !list.isEmpty else { return "—" }
+        if list.count == 1 { return list[0] }
+        let two = "\(list[0]), \(list[1])"
+        if list.count == 2 && two.count <= 18 { return two }
+        return "\(list[0]) +\(list.count - 1)"
+    }
+
+    var sortOriginKey: Double {
+        error == nil && originTtfbMs > 0 ? originTtfbMs : 999_999
+    }
+
+    var sortEdgeKey: Double {
+        error == nil && edgePingMs > 0 ? edgePingMs : 999_999
+    }
+
+    var sortDeltaKey: Double {
+        error == nil && originTtfbMs > 0 ? deltaVsBaselineMs : 999_999
+    }
+}
+
+struct LiveSample: Identifiable, Sendable {
+    let id: Int
+    let ip: String
+    let ttfbMs: Double
+    let edgePingMs: Double
+    let timestamp: Date
+    let error: String?
+}
+
+struct BrowserApp: Identifiable, Hashable {
+    let id: String
+    let name: String
+    let bundleID: String
+    let appURL: URL
+    let icon: NSImage
+    let menuIcon: NSImage
+
+    static func == (lhs: BrowserApp, rhs: BrowserApp) -> Bool {
+        lhs.id == rhs.id && lhs.appURL == rhs.appURL
+    }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(id)
+        hasher.combine(appURL)
+    }
+}
+
+struct ActiveBrowserRoute: Identifiable, Equatable {
+    var id: String { browser.id }
+    let browser: BrowserApp
+    let ip: String
+    let launchedAt: Date
+}

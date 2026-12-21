@@ -1,0 +1,1714 @@
+import './style.css';
+import vivaldiSvg from './assets/browsers/vivaldi.svg';
+import chromeSvg from './assets/browsers/chrome.svg';
+import ironSvg from './assets/browsers/iron.svg';
+import edgeSvg from './assets/browsers/edge.svg';
+import braveSvg from './assets/browsers/brave.svg';
+import chromiumSvg from './assets/browsers/chromium.svg';
+import {
+  AddAndTestIP,
+  GetEnvironment,
+  GetLaunchFlag,
+  LaunchBrowser,
+  PinIP,
+  RetestIP,
+  RunScan,
+  SetDefaultBrowser,
+  StartLiveMonitor,
+  StopLiveMonitor,
+  UnpinIP,
+} from '../wailsjs/go/main/App';
+import { main } from '../wailsjs/go/models';
+import { ClipboardSetText, EventsOn } from '../wailsjs/runtime/runtime';
+
+interface ScanProgress {
+  phase: string;
+  completed: number;
+  total: number;
+  message: string;
+}
+
+interface LiveSample {
+  ip: string;
+  ttfbMs: number;
+  edgePingMs: number;
+  timestamp: string;
+  seq: number;
+  error?: string;
+}
+
+type SortKey = 'originTtfbMs' | 'edgePingMs' | 'delta';
+type FilterMode = 'all' | 'clusters';
+
+interface AppState {
+  env: main.EnvironmentInfo | null;
+  baseline: main.BaselineResult | null;
+  results: main.ProbeResult[];
+  activeRoutes: main.ActiveBrowserRoute[];
+  selectedIP: string | null;
+  userPickedIP: boolean;
+  defaultBrowserId: string;
+  sortKey: SortKey;
+  sortAsc: boolean;
+  filterMode: FilterMode;
+  inspectorOpen: boolean;
+  scanning: boolean;
+  retestingIP: string | null;
+  pinBusy: boolean;
+  liveActive: boolean;
+  liveIP: string | null;
+  liveSamples: LiveSample[];
+  progress: ScanProgress;
+  scannedAt: string;
+  statusText: string;
+  statusTone: 'neutral' | 'good' | 'bad';
+  moreMenuOpen: boolean;
+  launchMenuOpen: boolean;
+  settingsOpen: boolean;
+  customDialogOpen: boolean;
+  customError: string;
+  customBusy: boolean;
+}
+
+const RESOLVER_IPS: Record<string, { addr: string; dohFriendly?: boolean }> = {
+  'Google DNS': { addr: '8.8.8.8', dohFriendly: true },
+  Cloudflare: { addr: '1.1.1.1', dohFriendly: true },
+  Quad9: { addr: '9.9.9.9', dohFriendly: true },
+  OpenDNS: { addr: '208.67.222.222', dohFriendly: true },
+  Level3: { addr: '4.2.2.1' },
+  AdGuard: { addr: '94.140.14.14', dohFriendly: true },
+  ControlD: { addr: '76.76.2.0', dohFriendly: true },
+  Quad101: { addr: '101.101.101.101' },
+  CleanBrowsing: { addr: '185.228.168.9', dohFriendly: true },
+  Verisign: { addr: '64.6.64.6' },
+};
+
+const BROWSER_FALLBACK_ICONS: Record<string, string> = {
+  vivaldi: vivaldiSvg,
+  chrome: chromeSvg,
+  iron: ironSvg,
+  edge: edgeSvg,
+  brave: braveSvg,
+  chromium: chromiumSvg,
+};
+
+function getBrowserIconUrl(browser: main.BrowserInfo): string {
+  if (browser.iconDataUrl) return browser.iconDataUrl;
+  return BROWSER_FALLBACK_ICONS[browser.id] ?? '';
+}
+
+const ICONS = {
+  refresh: `<svg class="ico" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>`,
+  plus: `<svg class="ico" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`,
+  settings: `<svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`,
+  panelRight: `<svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="15" y1="4" x2="15" y2="20"/></svg>`,
+  pulse: `<svg class="ico" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>`,
+  more: `<svg class="ico" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.4" fill="currentColor" stroke="none"/></svg>`,
+  launch: `<svg class="ico" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>`,
+  copy: `<svg class="ico" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`,
+  pin: `<svg class="ico" viewBox="0 0 24 24"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>`,
+  chevronDown: `<svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>`,
+  chevronUp: `<svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="18 15 12 9 6 15"/></svg>`,
+  x: `<svg class="ico" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
+};
+
+const state: AppState = {
+  env: null,
+  baseline: null,
+  results: [],
+  activeRoutes: [],
+  selectedIP: null,
+  userPickedIP: false,
+  defaultBrowserId: '',
+  sortKey: 'originTtfbMs',
+  sortAsc: true,
+  filterMode: 'all',
+  inspectorOpen: false, // Starts closed on launch, matching macOS
+  scanning: false,
+  retestingIP: null,
+  pinBusy: false,
+  liveActive: false,
+  liveIP: null,
+  liveSamples: [],
+  progress: { phase: 'idle', completed: 0, total: 0, message: '' },
+  scannedAt: '',
+  statusText: 'Ready',
+  statusTone: 'neutral',
+  moreMenuOpen: false,
+  launchMenuOpen: false,
+  settingsOpen: false,
+  customDialogOpen: false,
+  customError: '',
+  customBusy: false,
+};
+
+let statusTimer: number | undefined;
+
+function setStatus(text: string, tone: 'neutral' | 'good' | 'bad' = 'neutral', autoResetMs = 0) {
+  state.statusText = text;
+  state.statusTone = tone;
+  if (statusTimer) {
+    window.clearTimeout(statusTimer);
+    statusTimer = undefined;
+  }
+  renderStatusStrip();
+  if (autoResetMs > 0) {
+    statusTimer = window.setTimeout(() => {
+      state.statusText = '';
+      state.statusTone = 'neutral';
+      renderStatusStrip();
+    }, autoResetMs);
+  }
+}
+
+function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function fmtMs(v: number | undefined | null): string {
+  if (!v || v <= 0) return '—';
+  return `${v.toFixed(1)} ms`;
+}
+
+function fmtDelta(v: number | undefined | null): string {
+  if (v === undefined || v === null || Number.isNaN(v)) return '—';
+  const sign = v > 0 ? '+' : '−';
+  return `${sign}${Math.abs(v).toFixed(1)} ms`;
+}
+
+function subnetPrefix(ip: string): string {
+  const parts = ip.split('.');
+  return parts.length === 4 ? `${parts[0]}.${parts[1]}.${parts[2]}` : ip;
+}
+
+function sortByMetric(list: main.ProbeResult[]): main.ProbeResult[] {
+  const baseMs = state.baseline?.ttfbMs ?? 0;
+  const valFor = (r: main.ProbeResult): number => {
+    if (state.sortKey === 'edgePingMs') return r.edgePingMs;
+    if (state.sortKey === 'delta') return baseMs > 0 ? r.originTtfbMs - baseMs : r.originTtfbMs;
+    return r.originTtfbMs;
+  };
+
+  return [...list].sort((a, b) => {
+    const errA = Boolean(a.error);
+    const errB = Boolean(b.error);
+    if (errA !== errB) return errA ? 1 : -1;
+    const diff = valFor(a) - valFor(b);
+    if (diff !== 0) return state.sortAsc ? diff : -diff;
+    return a.originTtfbMs - b.originTtfbMs;
+  });
+}
+
+function getVisibleResults(): main.ProbeResult[] {
+  const sorted = sortByMetric(state.results);
+  if (state.filterMode === 'all') return sorted;
+
+  const seen = new Set<string>();
+  const pinnedIP = state.env?.pinnedIp ?? '';
+  const kept: main.ProbeResult[] = [];
+  for (const r of sorted) {
+    const key = subnetPrefix(r.ip);
+    if (!seen.has(key) || r.ip === pinnedIP) {
+      seen.add(key);
+      kept.push(r);
+    }
+  }
+  return kept;
+}
+
+function latencyClass(originMs: number, baselineMs: number): 'fast' | 'normal' | 'slow' {
+  if (!originMs) return 'slow';
+  if (baselineMs > 0) {
+    const overhead = originMs - baselineMs;
+    if (overhead <= 30) return 'fast';
+    if (overhead <= 80) return 'normal';
+    return 'slow';
+  }
+  if (originMs <= 145) return 'fast';
+  if (originMs <= 200) return 'normal';
+  return 'slow';
+}
+
+function getBestResult(): main.ProbeResult | null {
+  const valid = state.results.filter((r) => !r.error && r.originTtfbMs > 0);
+  if (valid.length === 0) return null;
+  return valid.reduce((best, r) => (r.originTtfbMs < best.originTtfbMs ? r : best), valid[0]);
+}
+
+function getCurrentResult(): main.ProbeResult | null {
+  const currents = state.results.filter((r) => r.isCurrent && !r.error && r.originTtfbMs > 0);
+  if (currents.length > 0) {
+    return currents.reduce((best, r) => (r.originTtfbMs < best.originTtfbMs ? r : best), currents[0]);
+  }
+  return state.results.find((r) => r.isCurrent) ?? null;
+}
+
+function getSelectedResult(): main.ProbeResult | null {
+  if (!state.selectedIP) return null;
+  return state.results.find((r) => r.ip === state.selectedIP) ?? null;
+}
+
+function getDefaultBrowser(): main.BrowserInfo | null {
+  const browsers = state.env?.browsers ?? [];
+  if (browsers.length === 0) return null;
+  return browsers.find((b) => b.id === state.defaultBrowserId) ?? browsers[0];
+}
+
+function activeBrowsersForIP(ip: string): main.BrowserInfo[] {
+  return state.activeRoutes
+    .filter((r) => r.ip === ip && r.browser)
+    .map((r) => r.browser);
+}
+
+function buildDnsTakeaway(sel: main.ProbeResult): string {
+  const cleanSources = (sel.sources ?? []).filter((s) => !s.startsWith('DoH ') && s !== 'Hosts Pin');
+  if (sel.isCurrent) {
+    return `<strong>Active system route.</strong> Windows currently resolves <code>game.granbluefantasy.jp</code> to this edge.`;
+  }
+
+  const dohMatches = cleanSources.filter((s) => RESOLVER_IPS[s]?.dohFriendly);
+  if (dohMatches.length > 0) {
+    const formatted = dohMatches
+      .slice(0, 2)
+      .map((name) => `<strong>${escapeHtml(name)}</strong> (<code>${RESOLVER_IPS[name].addr}</code>)`)
+      .join(' or ');
+    return `Returned by ${formatted}. Switch browser Secure DNS to route here automatically without editing hosts.`;
+  }
+
+  const named = cleanSources.filter((s) => RESOLVER_IPS[s]);
+  if (named.length > 0) {
+    const formatted = named
+      .slice(0, 2)
+      .map((name) => `<strong>${escapeHtml(name)}</strong> (<code>${RESOLVER_IPS[name].addr}</code>)`)
+      .join(' & ');
+    return `Returned by ${formatted}. Launch your browser below, or set Windows DNS to use it system-wide.`;
+  }
+
+  if (cleanSources.includes('Custom')) {
+    return `Custom Akamai edge IP. Akamai rotates edge nodes periodically, so re-check before long sessions.`;
+  }
+  return `Discovered via regional Akamai DNS. Launch your browser below or pin temporarily to hosts.`;
+}
+
+function renderStaticChart(samples: number[], baselineMs: number, isFast: boolean): string {
+  if (!samples || samples.length === 0) {
+    return `<div class="section-cap"><span>No warm samples</span></div>`;
+  }
+  const minVal = Math.min(...samples);
+  const maxVal = Math.max(...samples);
+  const med = [...samples].sort((a, b) => a - b)[Math.floor(samples.length / 2)];
+  const jitter = maxVal - minVal;
+
+  const domainMin = Math.max(0, Math.min(minVal, baselineMs || minVal) * 0.85);
+  const domainMax = Math.max(maxVal * 1.08, domainMin + 30);
+  const w = 280;
+  const h = 52;
+  const padX = 16;
+  const padY = 8;
+
+  const yFor = (v: number) => {
+    const ratio = (v - domainMin) / (domainMax - domainMin);
+    return h - padY - ratio * (h - padY * 2);
+  };
+
+  const baseLineY = baselineMs > 0 ? yFor(baselineMs) : null;
+  const step = samples.length > 1 ? (w - padX * 2) / (samples.length - 1) : 0;
+  const strokeColor = isFast ? 'var(--good-accent)' : 'var(--accent)';
+
+  const points = samples.map((s, idx) => ({
+    x: samples.length === 1 ? w / 2 : padX + idx * step,
+    y: yFor(s),
+  }));
+
+  const polyline = points.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+
+  return `
+    <div class="section-cap">
+      <span>Warm samples (${samples.length})</span>
+      <strong>±${jitter.toFixed(1)} ms jitter</strong>
+    </div>
+    <svg class="spark-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+      ${
+        baseLineY !== null && baseLineY >= 2 && baseLineY <= h - 2
+          ? `<line x1="0" y1="${baseLineY.toFixed(1)}" x2="${w}" y2="${baseLineY.toFixed(1)}" stroke="var(--stroke-divider)" stroke-dasharray="3 3" stroke-width="1" />`
+          : ''
+      }
+      ${
+        points.length > 1
+          ? `<polyline fill="none" stroke="${strokeColor}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" opacity="0.75" points="${polyline}" />`
+          : ''
+      }
+      ${points
+        .map(
+          (p) =>
+            `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3.4" fill="${strokeColor}" />`
+        )
+        .join('')}
+    </svg>
+    <div class="chart-stats">
+      <span>Min <strong>${minVal.toFixed(0)} ms</strong></span>
+      <span>Med <strong>${med.toFixed(0)} ms</strong></span>
+      <span>Max <strong>${maxVal.toFixed(0)} ms</strong></span>
+    </div>
+  `;
+}
+
+function renderLiveSparkline(samples: LiveSample[], baselineMs: number): string {
+  const valid = samples.filter((s) => !s.error && s.ttfbMs > 0);
+  if (valid.length === 0) {
+    return `
+      <div class="section-cap">
+        <span style="display:inline-flex;align-items:center;gap:6px;"><span class="live-dot"></span>Live monitor · 1.5s</span>
+        <strong>Connecting…</strong>
+      </div>
+      <svg class="spark-svg" viewBox="0 0 280 52"></svg>
+      <div class="chart-stats"><span>Warming HTTP/2 stream…</span><span></span></div>
+    `;
+  }
+
+  const values = valid.map((s) => s.ttfbMs);
+  const latest = values[values.length - 1];
+  const minVal = Math.min(...values);
+  const maxVal = Math.max(...values);
+  const avgVal = values.reduce((a, b) => a + b, 0) / values.length;
+
+  const domainMin = Math.max(0, Math.min(minVal, baselineMs || minVal) * 0.85);
+  const domainMax = Math.max(maxVal * 1.1, domainMin + 25);
+  const w = 280;
+  const h = 52;
+  const padX = 6;
+  const padY = 6;
+
+  const yFor = (v: number) => {
+    const ratio = (v - domainMin) / (domainMax - domainMin);
+    return h - padY - ratio * (h - padY * 2);
+  };
+
+  const maxSlots = 24;
+  const step = (w - padX * 2) / (maxSlots - 1);
+  const startSlot = Math.max(0, maxSlots - values.length);
+
+  const pts = values.map((v, i) => ({
+    x: padX + (startSlot + i) * step,
+    y: yFor(v),
+  }));
+
+  const linePts = pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+  const areaPath =
+    pts.length > 1
+      ? `M ${pts[0].x.toFixed(1)} ${h} L ${pts.map((p) => `${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' L ')} L ${pts[pts.length - 1].x.toFixed(1)} ${h} Z`
+      : '';
+
+  const last = pts[pts.length - 1];
+  const baseLineY = baselineMs > 0 ? yFor(baselineMs) : null;
+
+  return `
+    <div class="section-cap">
+      <span style="display:inline-flex;align-items:center;gap:6px;"><span class="live-dot"></span>Live monitor · ${valid.length} pings</span>
+      <strong>${latest.toFixed(1)} ms</strong>
+    </div>
+    <svg class="spark-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+      ${
+        baseLineY !== null && baseLineY >= 2 && baseLineY <= h - 2
+          ? `<line x1="0" y1="${baseLineY.toFixed(1)}" x2="${w}" y2="${baseLineY.toFixed(1)}" stroke="var(--stroke-divider)" stroke-dasharray="3 3" stroke-width="1" />`
+          : ''
+      }
+      ${areaPath ? `<path d="${areaPath}" fill="var(--good-soft)" />` : ''}
+      ${
+        pts.length > 1
+          ? `<polyline fill="none" stroke="var(--good-accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" points="${linePts}" />`
+          : ''
+      }
+      <circle cx="${last.x.toFixed(1)}" cy="${last.y.toFixed(1)}" r="3.6" fill="var(--good-accent)" />
+    </svg>
+    <div class="chart-stats">
+      <span>Min <strong>${minVal.toFixed(0)} ms</strong></span>
+      <span>Avg <strong>${avgVal.toFixed(0)} ms</strong></span>
+      <span>Max <strong>${maxVal.toFixed(0)} ms</strong></span>
+    </div>
+  `;
+}
+
+function mountShell() {
+  const root = document.getElementById('app');
+  if (!root) return;
+
+  root.innerHTML = `
+    <div class="app-shell">
+      <header class="command-bar">
+        <div class="cmd-left">
+          <div class="baseline-caption" id="baseline-caption">game.granbluefantasy.jp</div>
+        </div>
+        <div class="cmd-center">
+          <div class="fluent-segmented" role="tablist" aria-label="Filter PoPs">
+            <button class="fluent-seg-btn active" id="seg-all" type="button" role="tab">All PoPs</button>
+            <button class="fluent-seg-btn" id="seg-clusters" type="button" role="tab">Best per /24</button>
+          </div>
+        </div>
+        <div class="cmd-right">
+          <button class="cmd-btn icon-only" id="custom-ip-btn" type="button" title="Test custom Akamai edge IP (Ctrl+Shift+I)">
+            ${ICONS.plus}
+          </button>
+          <button class="cmd-btn standard" id="scan-btn" type="button" title="Scan Akamai PoPs (Ctrl+R)">
+            ${ICONS.refresh}<span>Scan</span>
+          </button>
+          <button class="cmd-btn icon-only" id="settings-btn" type="button" title="Settings (Ctrl+,)">
+            ${ICONS.settings}
+          </button>
+          <span class="cmd-divider" aria-hidden="true"></span>
+          <button class="cmd-btn icon-only" id="toggle-inspector-btn" type="button" title="Show Inspector (Ctrl+I)">
+            ${ICONS.panelRight}
+          </button>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <div class="main-column">
+          <section class="table-card">
+            <div class="scan-progress"><div class="scan-progress-fill" id="scan-progress-fill"></div></div>
+            <div class="table-scroll">
+              <table class="fluent-table">
+                <colgroup>
+                  <col style="width: 31%" />
+                  <col style="width: 23%" />
+                  <col style="width: 14%" />
+                  <col style="width: 16%" />
+                  <col style="width: 16%" />
+                </colgroup>
+                <thead id="table-head"></thead>
+                <tbody id="pop-tbody"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <footer class="status-strip">
+            <div class="verdict-chip">
+              <span class="verdict-text" id="verdict-line">Comparing Akamai edge routes to AWS Japan…</span>
+            </div>
+            <div class="status-pills" id="status-pills"></div>
+          </footer>
+        </div>
+
+        <aside class="inspector-pane collapsed" id="inspector-pane" aria-label="Edge Inspector"></aside>
+      </main>
+    </div>
+
+    <!-- Custom IP ContentDialog -->
+    <div class="dialog-backdrop" id="custom-dialog-backdrop">
+      <form class="content-dialog" id="custom-ip-form" role="dialog" aria-modal="true" aria-labelledby="custom-dialog-title">
+        <div class="dialog-body">
+          <h2 class="dialog-title" id="custom-dialog-title">Test Custom Akamai Edge IP</h2>
+          <p class="dialog-desc">Enter an IPv4 Akamai edge address to benchmark its warm RTT to AWS Japan.</p>
+          <input
+            class="fluent-input"
+            id="custom-ip-input"
+            type="text"
+            placeholder="23.214.22.228"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <div class="dialog-error" id="custom-ip-error" style="display:none;"></div>
+        </div>
+        <div class="dialog-footer">
+          <button class="fluent-btn accent" id="custom-ip-submit" type="submit">Probe IP</button>
+          <button class="fluent-btn" id="custom-ip-cancel" type="button">Cancel</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Settings ContentDialog -->
+    <div class="dialog-backdrop" id="settings-dialog-backdrop">
+      <div class="content-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-dialog-title">
+        <div class="dialog-body" id="settings-dialog-body"></div>
+        <div class="dialog-footer">
+          <button class="fluent-btn accent" id="settings-close-btn" type="button">Done</button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  document.getElementById('scan-btn')?.addEventListener('click', () => {
+    void triggerScan();
+  });
+
+  document.getElementById('custom-ip-btn')?.addEventListener('click', () => {
+    openCustomDialog();
+  });
+
+  document.getElementById('settings-btn')?.addEventListener('click', () => {
+    openSettingsDialog();
+  });
+
+  document.getElementById('toggle-inspector-btn')?.addEventListener('click', () => {
+    toggleInspector();
+  });
+
+  document.getElementById('seg-all')?.addEventListener('click', () => {
+    if (state.filterMode !== 'all') {
+      state.filterMode = 'all';
+      renderFilterButtons();
+      renderTable();
+    }
+  });
+
+  document.getElementById('seg-clusters')?.addEventListener('click', () => {
+    if (state.filterMode !== 'clusters') {
+      state.filterMode = 'clusters';
+      renderFilterButtons();
+      renderTable();
+    }
+  });
+
+  document.getElementById('custom-ip-cancel')?.addEventListener('click', () => {
+    closeCustomDialog();
+  });
+
+  document.getElementById('custom-dialog-backdrop')?.addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) closeCustomDialog();
+  });
+
+  document.getElementById('custom-ip-form')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    void handleAddCustomIP();
+  });
+
+  document.getElementById('settings-close-btn')?.addEventListener('click', () => {
+    closeSettingsDialog();
+  });
+
+  document.getElementById('settings-dialog-backdrop')?.addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) closeSettingsDialog();
+  });
+
+  // Close flyouts when clicking outside
+  document.addEventListener('click', (e) => {
+    const target = e.target as HTMLElement | null;
+    if (state.moreMenuOpen && !target?.closest('#more-menu-wrap')) {
+      state.moreMenuOpen = false;
+      document.getElementById('more-flyout')?.classList.remove('open');
+    }
+    if (state.launchMenuOpen && !target?.closest('#split-launch-wrap')) {
+      state.launchMenuOpen = false;
+      document.getElementById('launch-flyout')?.classList.remove('open');
+    }
+  });
+
+  window.addEventListener('keydown', (e) => {
+    const isMod = state.env?.platform === 'darwin' ? e.metaKey : e.ctrlKey;
+    const key = e.key.toLowerCase();
+
+    if (e.key === 'Escape') {
+      if (state.customDialogOpen) {
+        closeCustomDialog();
+        return;
+      }
+      if (state.settingsOpen) {
+        closeSettingsDialog();
+        return;
+      }
+      if (state.moreMenuOpen || state.launchMenuOpen) {
+        state.moreMenuOpen = false;
+        state.launchMenuOpen = false;
+        document.getElementById('more-flyout')?.classList.remove('open');
+        document.getElementById('launch-flyout')?.classList.remove('open');
+      }
+      return;
+    }
+
+    if ((isMod && key === 'r') || e.key === 'F5') {
+      e.preventDefault();
+      void triggerScan();
+      return;
+    }
+
+    if (isMod && e.key === ',') {
+      e.preventDefault();
+      openSettingsDialog();
+      return;
+    }
+
+    if (isMod && e.shiftKey && key === 'i') {
+      e.preventDefault();
+      openCustomDialog();
+      return;
+    }
+
+    if (isMod && !e.shiftKey && key === 'i') {
+      e.preventDefault();
+      toggleInspector();
+      return;
+    }
+
+    if (isMod && key === 'l') {
+      e.preventDefault();
+      const sel = getSelectedResult();
+      if (sel) {
+        if (!state.inspectorOpen) {
+          state.inspectorOpen = true;
+          renderCommandBar();
+        }
+        void handleToggleLive(sel.ip);
+      }
+      return;
+    }
+
+    if (state.customDialogOpen || state.settingsOpen) return;
+    const activeTag = document.activeElement?.tagName;
+    if (activeTag === 'INPUT' || activeTag === 'SELECT' || activeTag === 'TEXTAREA') return;
+
+    if (e.key === 'Enter' && state.selectedIP && !state.inspectorOpen) {
+      e.preventDefault();
+      state.inspectorOpen = true;
+      renderCommandBar();
+      renderInspector();
+      return;
+    }
+
+    if (e.key === 'ArrowDown' || e.key === 'j' || e.key === 'ArrowUp' || e.key === 'k') {
+      const rows = getVisibleResults();
+      if (rows.length === 0) return;
+      e.preventDefault();
+      const idx = rows.findIndex((r) => r.ip === state.selectedIP);
+      const delta = e.key === 'ArrowDown' || e.key === 'j' ? 1 : -1;
+      const nextIdx = Math.max(0, Math.min(rows.length - 1, idx === -1 ? 0 : idx + delta));
+      void selectRow(rows[nextIdx].ip);
+      document
+        .querySelector(`tr[data-ip="${CSS.escape(rows[nextIdx].ip)}"]`)
+        ?.scrollIntoView({ block: 'nearest' });
+    }
+  });
+}
+
+function toggleInspector() {
+  state.inspectorOpen = !state.inspectorOpen;
+  state.moreMenuOpen = false;
+  state.launchMenuOpen = false;
+  renderCommandBar();
+  renderInspector();
+}
+
+function openCustomDialog() {
+  state.customDialogOpen = true;
+  state.customError = '';
+  renderCustomDialog();
+  const input = document.getElementById('custom-ip-input') as HTMLInputElement | null;
+  if (input) {
+    input.focus();
+    input.select();
+  }
+}
+
+function closeCustomDialog() {
+  state.customDialogOpen = false;
+  state.customError = '';
+  renderCustomDialog();
+}
+
+function openSettingsDialog() {
+  state.settingsOpen = true;
+  state.moreMenuOpen = false;
+  state.launchMenuOpen = false;
+  renderSettingsDialog();
+}
+
+function closeSettingsDialog() {
+  state.settingsOpen = false;
+  renderSettingsDialog();
+}
+
+async function selectRow(ip: string, openInspector = false) {
+  const changed = ip !== state.selectedIP;
+  state.selectedIP = ip;
+  state.userPickedIP = true;
+  if (openInspector && !state.inspectorOpen) {
+    state.inspectorOpen = true;
+    renderCommandBar();
+  }
+  if (changed && state.liveActive) {
+    state.liveSamples = [];
+    state.liveIP = ip;
+    try {
+      await StartLiveMonitor(ip);
+    } catch {
+      state.liveActive = false;
+      state.liveIP = null;
+    }
+  }
+  state.moreMenuOpen = false;
+  state.launchMenuOpen = false;
+  renderTable();
+  renderInspector();
+}
+
+function renderAll() {
+  renderCommandBar();
+  renderFilterButtons();
+  renderProgress();
+  renderTableHead();
+  renderTable();
+  renderStatusStrip();
+  renderInspector();
+  renderSettingsDialog();
+  renderCustomDialog();
+}
+
+function renderCommandBar() {
+  const cap = document.getElementById('baseline-caption');
+  if (cap) {
+    const b = state.baseline;
+    const host = state.env?.targetHost ?? 'game.granbluefantasy.jp';
+    if (b?.error) {
+      cap.innerHTML = `AWS Tokyo <strong>Error</strong> <span class="baseline-dot">·</span> ${escapeHtml(host)}`;
+    } else if (b?.ttfbMs) {
+      cap.innerHTML = `AWS Tokyo <strong>${fmtMs(b.ttfbMs)}</strong> <span class="baseline-dot">·</span> ${escapeHtml(host)}`;
+      cap.title = `Direct floor to dynamodb.ap-northeast-1.amazonaws.com (TCP ${b.tcpMs.toFixed(1)} ms)`;
+    } else {
+      cap.textContent = host;
+    }
+  }
+
+  const scanBtn = document.getElementById('scan-btn') as HTMLButtonElement | null;
+  if (scanBtn) {
+    scanBtn.disabled = state.scanning;
+    scanBtn.innerHTML = state.scanning
+      ? `<span class="spinner"></span><span>Scanning</span>`
+      : `${ICONS.refresh}<span>Scan</span>`;
+  }
+
+  const inspBtn = document.getElementById('toggle-inspector-btn');
+  if (inspBtn) {
+    inspBtn.classList.toggle('toggled', state.inspectorOpen);
+    inspBtn.title = state.inspectorOpen ? 'Hide Inspector (Ctrl+I)' : 'Show Inspector (Ctrl+I)';
+  }
+}
+
+function renderFilterButtons() {
+  document.getElementById('seg-all')?.classList.toggle('active', state.filterMode === 'all');
+  document.getElementById('seg-clusters')?.classList.toggle('active', state.filterMode === 'clusters');
+}
+
+function renderProgress() {
+  const fill = document.getElementById('scan-progress-fill');
+  if (!fill) return;
+  if (!state.scanning) {
+    fill.classList.remove('active');
+    fill.style.width = '0%';
+    return;
+  }
+  fill.classList.add('active');
+  if (state.progress.phase === 'discover' || state.progress.total === 0) {
+    fill.style.width = '18%';
+  } else {
+    const pct = Math.min(100, Math.round(18 + (state.progress.completed / state.progress.total) * 82));
+    fill.style.width = `${pct}%`;
+  }
+}
+
+function renderTableHead() {
+  const thead = document.getElementById('table-head');
+  if (!thead) return;
+
+  const sortArrow = (key: SortKey) => {
+    if (state.sortKey !== key) return '';
+    return state.sortAsc ? ICONS.chevronUp : ICONS.chevronDown;
+  };
+
+  thead.innerHTML = `
+    <tr>
+      <th>Akamai Edge</th>
+      <th>Resolver</th>
+      <th class="num">
+        <button class="sort-btn ${state.sortKey === 'edgePingMs' ? 'active' : ''}" data-sort="edgePingMs" type="button">
+          Edge ${sortArrow('edgePingMs')}
+        </button>
+      </th>
+      <th class="num">
+        <button class="sort-btn ${state.sortKey === 'originTtfbMs' ? 'active' : ''}" data-sort="originTtfbMs" type="button">
+          Origin TTFB ${sortArrow('originTtfbMs')}
+        </button>
+      </th>
+      <th class="num">
+        <button class="sort-btn ${state.sortKey === 'delta' ? 'active' : ''}" data-sort="delta" type="button">
+          vs Tokyo ${sortArrow('delta')}
+        </button>
+      </th>
+    </tr>
+  `;
+
+  thead.querySelectorAll<HTMLButtonElement>('.sort-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const key = btn.dataset.sort as SortKey;
+      if (state.sortKey === key) {
+        state.sortAsc = !state.sortAsc;
+      } else {
+        state.sortKey = key;
+        state.sortAsc = true;
+      }
+      renderTableHead();
+      renderTable();
+    });
+  });
+}
+
+function renderTable() {
+  const tbody = document.getElementById('pop-tbody');
+  if (!tbody) return;
+
+  const visible = getVisibleResults();
+  const baseMs = state.baseline?.ttfbMs ?? 0;
+  const best = getBestResult();
+  const pinnedIP = state.env?.pinnedIp ?? '';
+
+  if (visible.length === 0) {
+    if (state.scanning) {
+      tbody.innerHTML = Array.from({ length: 6 })
+        .map(
+          (_, idx) => `
+          <tr>
+            <td><span class="bone" style="width:${112 + (idx % 3) * 14}px"></span></td>
+            <td><span class="bone" style="width:${74 + (idx % 2) * 24}px"></span></td>
+            <td class="num"><span class="bone" style="width:42px"></span></td>
+            <td class="num"><span class="bone" style="width:58px"></span></td>
+            <td class="num"><span class="bone" style="width:52px"></span></td>
+          </tr>
+        `
+        )
+        .join('');
+    } else {
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="5" style="text-align:center; padding:56px 24px; height:auto; border-bottom:none;">
+            <div style="font-weight:600; color:var(--text-primary); margin-bottom:4px;">No Akamai PoPs scanned yet</div>
+            <div class="muted">Click Scan to compare Akamai edge routes to AWS Japan.</div>
+          </td>
+        </tr>
+      `;
+    }
+    return;
+  }
+
+  tbody.innerHTML = visible
+    .map((r) => {
+      const isSelected = r.ip === state.selectedIP;
+      const isBest = best?.ip === r.ip;
+      const isPinned = pinnedIP !== '' && pinnedIP === r.ip;
+      const isRetesting = state.retestingIP === r.ip;
+      const tier = latencyClass(r.originTtfbMs, baseMs);
+      const deltaVal = baseMs > 0 && !r.error ? r.originTtfbMs - baseMs : null;
+
+      const activeBrowsers = activeBrowsersForIP(r.ip);
+      const browserIconsHtml =
+        activeBrowsers.length > 0
+          ? `<span class="row-browser-icons">${activeBrowsers
+              .map((b) => {
+                const icon = getBrowserIconUrl(b);
+                return icon
+                  ? `<img class="row-browser-icon" src="${escapeHtml(icon)}" alt="${escapeHtml(b.name)}" title="${escapeHtml(b.name)} is currently routed to ${escapeHtml(r.ip)}" />`
+                  : '';
+              })
+              .join('')}</span>`
+          : '';
+
+      let badgeHtml = '';
+      if (isPinned) badgeHtml = `<span class="fluent-badge pinned">Pinned</span>`;
+      else if (isBest) badgeHtml = `<span class="fluent-badge best">Best</span>`;
+      else if (r.isCurrent) badgeHtml = `<span class="fluent-badge current">Current</span>`;
+
+      const sources = (r.sources ?? []).filter((s) => !s.startsWith('DoH '));
+      const displaySources = sources.length > 0 ? sources : (r.sources ?? []);
+      let viaLabel = '—';
+      if (displaySources.length === 1) {
+        viaLabel = displaySources[0];
+      } else if (displaySources.length >= 2) {
+        const two = `${displaySources[0]}, ${displaySources[1]}`;
+        viaLabel =
+          two.length <= 18 && displaySources.length === 2
+            ? two
+            : `${displaySources[0]} +${displaySources.length - 1}`;
+      }
+
+      const deltaCls = deltaVal !== null && deltaVal >= 110 ? 'outlier' : '';
+
+      return `
+        <tr data-ip="${escapeHtml(r.ip)}" class="${isSelected ? 'selected' : ''} tier-${tier}">
+          <td>
+            <div class="ip-cell">
+              <span class="ip-mono">${escapeHtml(r.ip)}</span>
+              ${browserIconsHtml}
+              ${badgeHtml}
+            </div>
+          </td>
+          <td>
+            <span class="via-text" title="${escapeHtml((r.sources ?? []).join(', '))}">${escapeHtml(viaLabel)}</span>
+          </td>
+          <td class="num muted">
+            ${isRetesting ? '<span class="spinner"></span>' : r.error ? '—' : fmtMs(r.edgePingMs)}
+          </td>
+          <td class="num">
+            ${
+              r.error
+                ? `<span class="err-label" title="${escapeHtml(r.error)}">${escapeHtml(r.error)}</span>`
+                : `<span class="ttfb-val ${tier}">${fmtMs(r.originTtfbMs)}</span>`
+            }
+          </td>
+          <td class="num">
+            <span class="delta-val ${deltaCls}">${deltaVal !== null ? fmtDelta(deltaVal) : '—'}</span>
+          </td>
+        </tr>
+      `;
+    })
+    .join('');
+
+  tbody.querySelectorAll<HTMLTableRowElement>('tr[data-ip]').forEach((row) => {
+    row.addEventListener('click', () => {
+      const ip = row.dataset.ip;
+      if (ip) void selectRow(ip);
+    });
+    row.addEventListener('dblclick', () => {
+      const ip = row.dataset.ip;
+      if (ip) void selectRow(ip, true);
+    });
+  });
+}
+
+function renderStatusStrip() {
+  const verdictEl = document.getElementById('verdict-line');
+  if (verdictEl) {
+    if (state.statusTone === 'bad' && state.statusText) {
+      verdictEl.innerHTML = `<span class="bad">${escapeHtml(state.statusText)}</span>`;
+    } else if (state.statusTone === 'good' && state.statusText) {
+      verdictEl.innerHTML = `<span class="good">${escapeHtml(state.statusText)}</span>`;
+    } else if (state.scanning && !getBestResult()) {
+      verdictEl.textContent =
+        state.progress.message || 'Measuring AWS Tokyo baseline and discovering Akamai PoPs…';
+    } else {
+      const baseMs = state.baseline?.ttfbMs ?? 0;
+      const current = getCurrentResult();
+      const best = getBestResult();
+
+      if (best && current && !current.error) {
+        const gain = current.originTtfbMs - best.originTtfbMs;
+        if (best.ip !== current.ip && gain >= 8) {
+          verdictEl.innerHTML = `<code>${escapeHtml(best.ip)}</code> is <span class="good">${gain.toFixed(0)} ms faster</span> than current (${current.originTtfbMs.toFixed(0)} ms)`;
+        } else {
+          const over = baseMs > 0 ? current.originTtfbMs - baseMs : 0;
+          verdictEl.innerHTML = `Current route <strong>${current.originTtfbMs.toFixed(0)} ms</strong> is <span class="good">already optimal</span>${baseMs > 0 ? ` (+${over.toFixed(0)} ms over Tokyo)` : ''}`;
+        }
+      } else if (best) {
+        verdictEl.innerHTML = `Fastest edge <code>${escapeHtml(best.ip)}</code> at <span class="good">${best.originTtfbMs.toFixed(1)} ms</span>`;
+      } else {
+        verdictEl.textContent = state.statusText || 'Ready';
+      }
+    }
+  }
+
+  const pillsEl = document.getElementById('status-pills');
+  if (!pillsEl) return;
+
+  const chunks: string[] = [];
+
+  if (state.activeRoutes.length > 0) {
+    const first = state.activeRoutes[0];
+    const iconUrl = getBrowserIconUrl(first.browser);
+    const extra =
+      state.activeRoutes.length > 1
+        ? `<span class="extra-count">+${state.activeRoutes.length - 1}</span>`
+        : '';
+    chunks.push(`
+      <button
+        class="route-pill"
+        id="active-route-pill"
+        type="button"
+        title="${escapeHtml(first.browser.name)} is routed to ${escapeHtml(first.ip)} — click to inspect"
+      >
+        ${iconUrl ? `<img class="row-browser-icon" src="${escapeHtml(iconUrl)}" alt="" />` : ''}
+        <code>${escapeHtml(first.ip)}</code>
+        ${extra}
+      </button>
+    `);
+  }
+
+  const pinned = state.env?.pinnedIp;
+  if (pinned) {
+    chunks.push(`
+      <span class="pin-pill">
+        <span>Pinned</span>
+        <code>${escapeHtml(pinned)}</code>
+        <button id="status-unpin-btn" type="button">Unpin</button>
+      </span>
+    `);
+  }
+
+  pillsEl.innerHTML = chunks.join('');
+
+  document.getElementById('active-route-pill')?.addEventListener('click', () => {
+    const first = state.activeRoutes[0];
+    if (first) {
+      void selectRow(first.ip, true);
+    }
+  });
+
+  document.getElementById('status-unpin-btn')?.addEventListener('click', () => {
+    void handleUnpin();
+  });
+}
+
+function renderInspector() {
+  const pane = document.getElementById('inspector-pane');
+  if (!pane) return;
+
+  pane.classList.toggle('collapsed', !state.inspectorOpen);
+  if (!state.inspectorOpen) return;
+
+  const sel = getSelectedResult();
+  if (!sel) {
+    pane.innerHTML = `
+      <div class="inspector-header">
+        <div class="inspector-title-group">
+          <span class="inspector-ip">Inspector</span>
+        </div>
+      </div>
+      <div class="inspector-empty">
+        <strong>Select an Akamai edge</strong>
+        <span>Inspect its route to AWS Tokyo, monitor live stability, or launch your browser routed to this PoP.</span>
+      </div>
+    `;
+    return;
+  }
+
+  const baseMs = state.baseline?.ttfbMs ?? 0;
+  const current = getCurrentResult();
+  const best = getBestResult();
+  const browsers = state.env?.browsers ?? [];
+  const defaultBrowser = getDefaultBrowser();
+  const pinnedIP = state.env?.pinnedIp ?? '';
+  const isPinned = pinnedIP === sel.ip;
+  const isRetesting = state.retestingIP === sel.ip;
+  const tier = latencyClass(sel.originTtfbMs, baseMs);
+  const isLive = state.liveActive && state.liveIP === sel.ip;
+
+  let badge = '';
+  if (isPinned) badge = `<span class="fluent-badge pinned">Pinned</span>`;
+  else if (best?.ip === sel.ip) badge = `<span class="fluent-badge best">Best</span>`;
+  else if (sel.isCurrent) badge = `<span class="fluent-badge current">Current</span>`;
+
+  const validLive = isLive ? state.liveSamples.filter((s) => !s.error && s.ttfbMs > 0) : [];
+  const displayMs = validLive.length > 0 ? validLive[validLive.length - 1].ttfbMs : sel.originTtfbMs;
+
+  let heroSubHtml = '';
+  if (sel.error) {
+    heroSubHtml = `<span class="err-label">${escapeHtml(sel.error)}</span>`;
+  } else if (current && !current.error && sel.ip !== current.ip) {
+    const diff = displayMs - current.originTtfbMs;
+    heroSubHtml =
+      diff <= -5
+        ? `<span class="good">${fmtDelta(diff)} vs current</span>`
+        : `<span>${fmtDelta(diff)} vs current</span>`;
+  } else if (baseMs > 0) {
+    heroSubHtml = `<span>${fmtDelta(displayMs - baseMs)} over AWS Tokyo</span>`;
+  }
+
+  const edgeMs = Math.max(0, sel.edgePingMs || 0);
+  const originLegMs = Math.max(0, displayMs - edgeMs);
+  const scaleMax = Math.max(displayMs, baseMs, 160) * 1.06;
+  const edgePct = Math.min(100, Math.max(2, (edgeMs / scaleMax) * 100));
+  const originPct = Math.min(100 - edgePct, Math.max(2, (originLegMs / scaleMax) * 100));
+  const basePct = baseMs > 0 ? Math.min(98, (baseMs / scaleMax) * 100) : null;
+
+  const chartHtml = isLive
+    ? renderLiveSparkline(state.liveSamples, baseMs)
+    : renderStaticChart(sel.samples ?? [], baseMs, tier === 'fast');
+
+  const activeHere = activeBrowsersForIP(sel.ip);
+  const activeBannerHtml =
+    activeHere.length > 0
+      ? `
+        <div class="active-route-banner">
+          ${activeHere
+            .map((b) => {
+              const icon = getBrowserIconUrl(b);
+              return icon ? `<img src="${escapeHtml(icon)}" alt="" />` : '';
+            })
+            .join('')}
+          <span><strong>${escapeHtml(activeHere.map((b) => b.name).join(', '))}</strong> ${
+            activeHere.length === 1 ? 'is' : 'are'
+          } currently routed to this PoP.</span>
+        </div>
+      `
+      : '';
+
+  const defaultIconUrl = defaultBrowser ? getBrowserIconUrl(defaultBrowser) : '';
+  const hasMultipleBrowsers = browsers.length > 1;
+
+  const launchFooterHtml = defaultBrowser
+    ? `
+      <div class="inspector-footer">
+        <div class="split-launch" id="split-launch-wrap">
+          <button
+            class="launch-main-btn ${hasMultipleBrowsers ? '' : 'solo'}"
+            id="launch-browser-btn"
+            type="button"
+            title="Launch ${escapeHtml(defaultBrowser.name)} using your default profile routed to ${escapeHtml(sel.ip)}"
+          >
+            ${
+              defaultIconUrl
+                ? `<img class="browser-icon-16" src="${escapeHtml(defaultIconUrl)}" alt="" />`
+                : ICONS.launch
+            }
+            <span>Launch in ${escapeHtml(defaultBrowser.name)}</span>
+          </button>
+          ${
+            hasMultipleBrowsers
+              ? `
+                <button
+                  class="launch-drop-btn"
+                  id="launch-drop-btn"
+                  type="button"
+                  title="Open in another browser"
+                  aria-haspopup="menu"
+                  aria-expanded="${state.launchMenuOpen ? 'true' : 'false'}"
+                >
+                  ${ICONS.chevronDown}
+                </button>
+                <div class="fluent-flyout from-bottom-right ${state.launchMenuOpen ? 'open' : ''}" id="launch-flyout" role="menu">
+                  <div class="flyout-header">Open directly in…</div>
+                  ${browsers
+                    .map((b) => {
+                      const icon = getBrowserIconUrl(b);
+                      const isDef = b.id === defaultBrowser.id;
+                      return `
+                        <button class="flyout-item" data-launch-browser="${escapeHtml(b.id)}" type="button" role="menuitem">
+                          ${icon ? `<img class="browser-icon-16" src="${escapeHtml(icon)}" alt="" />` : ICONS.launch}
+                          <span>${escapeHtml(b.name)}</span>
+                          ${isDef ? '<span class="flyout-tag">Default</span>' : ''}
+                        </button>
+                      `;
+                    })
+                    .join('')}
+                  <div class="flyout-sep"></div>
+                  <button class="flyout-item" id="flyout-open-settings" type="button" role="menuitem">
+                    ${ICONS.settings}
+                    <span>Default Browser Settings…</span>
+                  </button>
+                </div>
+              `
+              : ''
+          }
+        </div>
+      </div>
+    `
+    : '';
+
+  pane.innerHTML = `
+    <div class="inspector-header">
+      <div class="inspector-title-group">
+        <span class="inspector-ip">${escapeHtml(sel.ip)}</span>
+        ${badge}
+      </div>
+      <div class="inspector-tools" id="more-menu-wrap">
+        <button
+          class="cmd-btn icon-only ${isLive ? 'toggled-good' : ''}"
+          id="live-toggle-btn"
+          type="button"
+          title="${isLive ? 'Stop live monitor (Ctrl+L)' : 'Stream warm pings every 1.5s (Ctrl+L)'}"
+        >
+          ${ICONS.pulse}
+        </button>
+        <button
+          class="cmd-btn icon-only"
+          id="retest-btn"
+          type="button"
+          ${isRetesting || state.scanning ? 'disabled' : ''}
+          title="Retest this PoP with 5 warm probes"
+        >
+          ${isRetesting ? '<span class="spinner"></span>' : ICONS.refresh}
+        </button>
+        <button
+          class="cmd-btn icon-only"
+          id="more-menu-btn"
+          type="button"
+          title="More actions"
+          aria-haspopup="menu"
+          aria-expanded="${state.moreMenuOpen ? 'true' : 'false'}"
+        >
+          ${ICONS.more}
+        </button>
+        <div class="fluent-flyout from-top-right ${state.moreMenuOpen ? 'open' : ''}" id="more-flyout" role="menu">
+          <button class="flyout-item" id="copy-flag-btn" type="button" role="menuitem">
+            ${ICONS.copy}
+            <span>Copy Launch Flag</span>
+          </button>
+          <div class="flyout-sep"></div>
+          <button
+            class="flyout-item ${isPinned ? 'danger' : ''}"
+            id="pin-btn"
+            type="button"
+            role="menuitem"
+            ${state.pinBusy ? 'disabled' : ''}
+          >
+            ${isPinned ? ICONS.x : ICONS.pin}
+            <span>${isPinned ? 'Remove Hosts Pin' : 'Pin to Hosts File…'}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="inspector-body">
+      <div class="hero-block">
+        <div class="hero-ms ${tier === 'fast' ? 'fast' : ''}">${sel.error ? 'Error' : fmtMs(displayMs)}</div>
+        <div class="hero-sub">${heroSubHtml}</div>
+      </div>
+
+      ${activeBannerHtml}
+
+      ${
+        !sel.error
+          ? `
+        <div class="section-card">
+          <div class="section-cap">
+            <span>Route Breakdown</span>
+            <span>${sel.originVerified ? 'AWS JP verified' : `HTTP ${sel.statusCode}`}</span>
+          </div>
+          <div class="hop-track-wrap" title="Vertical tick = AWS Tokyo direct floor (${fmtMs(baseMs)})">
+            <div class="hop-track">
+              <div class="hop-edge" style="width:${edgePct.toFixed(1)}%"></div>
+              <div class="hop-origin ${tier === 'fast' ? 'fast' : ''}" style="width:${originPct.toFixed(1)}%"></div>
+            </div>
+            ${basePct !== null ? `<div class="baseline-marker" style="left:${basePct.toFixed(1)}%"></div>` : ''}
+          </div>
+          <div class="hop-legend">
+            <span class="leg-item"><span class="swatch edge"></span>Edge ${edgeMs.toFixed(1)} ms</span>
+            <span class="leg-item"><span class="swatch origin ${tier === 'fast' ? 'fast' : ''}"></span>Origin leg ${originLegMs.toFixed(1)} ms</span>
+          </div>
+        </div>
+      `
+          : ''
+      }
+
+      <div class="section-card">${chartHtml}</div>
+
+      <div class="dns-tip">${buildDnsTakeaway(sel)}</div>
+    </div>
+
+    ${launchFooterHtml}
+  `;
+
+  document.getElementById('live-toggle-btn')?.addEventListener('click', () => {
+    void handleToggleLive(sel.ip);
+  });
+
+  document.getElementById('retest-btn')?.addEventListener('click', () => {
+    void handleRetest(sel);
+  });
+
+  document.getElementById('more-menu-btn')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    state.moreMenuOpen = !state.moreMenuOpen;
+    state.launchMenuOpen = false;
+    document.getElementById('more-flyout')?.classList.toggle('open', state.moreMenuOpen);
+    document.getElementById('launch-flyout')?.classList.remove('open');
+  });
+
+  document.getElementById('copy-flag-btn')?.addEventListener('click', () => {
+    state.moreMenuOpen = false;
+    document.getElementById('more-flyout')?.classList.remove('open');
+    void handleCopyFlag(sel.ip);
+  });
+
+  document.getElementById('pin-btn')?.addEventListener('click', () => {
+    state.moreMenuOpen = false;
+    document.getElementById('more-flyout')?.classList.remove('open');
+    if (isPinned) void handleUnpin();
+    else void handlePin(sel.ip);
+  });
+
+  document.getElementById('launch-browser-btn')?.addEventListener('click', () => {
+    if (defaultBrowser) {
+      void handleLaunchBrowser(defaultBrowser.id, sel.ip);
+    }
+  });
+
+  document.getElementById('launch-drop-btn')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    state.launchMenuOpen = !state.launchMenuOpen;
+    state.moreMenuOpen = false;
+    document.getElementById('launch-flyout')?.classList.toggle('open', state.launchMenuOpen);
+    document.getElementById('more-flyout')?.classList.remove('open');
+  });
+
+  pane.querySelectorAll<HTMLButtonElement>('[data-launch-browser]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const browserId = btn.dataset.launchBrowser;
+      state.launchMenuOpen = false;
+      document.getElementById('launch-flyout')?.classList.remove('open');
+      if (browserId) {
+        void handleLaunchBrowser(browserId, sel.ip);
+      }
+    });
+  });
+
+  document.getElementById('flyout-open-settings')?.addEventListener('click', () => {
+    state.launchMenuOpen = false;
+    openSettingsDialog();
+  });
+}
+
+function renderCustomDialog() {
+  const backdrop = document.getElementById('custom-dialog-backdrop');
+  if (!backdrop) return;
+  backdrop.classList.toggle('open', state.customDialogOpen);
+
+  const errEl = document.getElementById('custom-ip-error');
+  if (errEl) {
+    errEl.textContent = state.customError;
+    errEl.style.display = state.customError ? 'block' : 'none';
+  }
+
+  const submitBtn = document.getElementById('custom-ip-submit') as HTMLButtonElement | null;
+  if (submitBtn) {
+    submitBtn.disabled = state.customBusy;
+    submitBtn.innerHTML = state.customBusy ? '<span class="spinner"></span><span>Probing…</span>' : 'Probe IP';
+  }
+}
+
+function renderSettingsDialog() {
+  const backdrop = document.getElementById('settings-dialog-backdrop');
+  const body = document.getElementById('settings-dialog-body');
+  if (!backdrop || !body) return;
+
+  backdrop.classList.toggle('open', state.settingsOpen);
+  if (!state.settingsOpen) return;
+
+  const browsers = state.env?.browsers ?? [];
+  const defaultBrowser = getDefaultBrowser();
+
+  const browserChoicesHtml =
+    browsers.length > 0
+      ? browsers
+          .map((b) => {
+            const icon = getBrowserIconUrl(b);
+            const selected = defaultBrowser?.id === b.id;
+            return `
+              <button
+                class="browser-choice ${selected ? 'selected' : ''}"
+                data-default-browser="${escapeHtml(b.id)}"
+                type="button"
+              >
+                ${icon ? `<img class="browser-icon-16" src="${escapeHtml(icon)}" alt="" />` : ICONS.launch}
+                <span>${escapeHtml(b.name)}</span>
+                <span class="radio-dot" aria-hidden="true"></span>
+              </button>
+            `;
+          })
+          .join('')
+      : `<div class="settings-empty">No supported Chromium browsers detected (Vivaldi, Chrome, SRWare Iron, Edge, Brave, Chromium).</div>`;
+
+  const routesHtml =
+    state.activeRoutes.length > 0
+      ? `
+        <div class="settings-routes-list">
+          ${state.activeRoutes
+            .map((r) => {
+              const icon = getBrowserIconUrl(r.browser);
+              return `
+                <div class="settings-route-row">
+                  ${icon ? `<img class="browser-icon-16" src="${escapeHtml(icon)}" alt="" />` : ''}
+                  <span>${escapeHtml(r.browser.name)}</span>
+                  <code>${escapeHtml(r.ip)}</code>
+                </div>
+              `;
+            })
+            .join('')}
+        </div>
+      `
+      : `<div class="settings-empty">No browsers are currently running with a SkyCurrent PoP override.</div>`;
+
+  body.innerHTML = `
+    <h2 class="dialog-title" id="settings-dialog-title">Settings</h2>
+
+    <div class="dialog-section">
+      <div class="dialog-section-label">Default Browser</div>
+      <div class="settings-browser-list">${browserChoicesHtml}</div>
+      <p class="dialog-desc">Shown on the primary Launch button. Use the dropdown arrow next to Launch to open a PoP in another browser without changing your default.</p>
+    </div>
+
+    <div class="dialog-section">
+      <div class="dialog-section-label">Active Browser Routes</div>
+      ${routesHtml}
+    </div>
+  `;
+
+  body.querySelectorAll<HTMLButtonElement>('[data-default-browser]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.defaultBrowser;
+      if (id && id !== state.defaultBrowserId) {
+        state.defaultBrowserId = id;
+        void SetDefaultBrowser(id);
+        renderSettingsDialog();
+        renderInspector();
+      }
+    });
+  });
+}
+
+async function handleToggleLive(ip: string) {
+  if (state.liveActive && state.liveIP === ip) {
+    state.liveActive = false;
+    state.liveIP = null;
+    await StopLiveMonitor();
+    renderInspector();
+    return;
+  }
+
+  state.liveActive = true;
+  state.liveIP = ip;
+  state.liveSamples = [];
+  renderInspector();
+  try {
+    await StartLiveMonitor(ip);
+  } catch (err) {
+    state.liveActive = false;
+    state.liveIP = null;
+    setStatus(`Live monitor failed: ${String(err)}`, 'bad', 4000);
+    renderInspector();
+  }
+}
+
+async function triggerScan() {
+  if (state.scanning) return;
+  if (state.liveActive) {
+    state.liveActive = false;
+    state.liveIP = null;
+    state.liveSamples = [];
+  }
+  state.scanning = true;
+  state.results = [];
+  state.userPickedIP = false;
+  state.selectedIP = null;
+  state.progress = { phase: 'discover', completed: 0, total: 0, message: 'Discovering Akamai PoPs…' };
+  setStatus('Measuring AWS Tokyo baseline and discovering Akamai PoPs…');
+  renderAll();
+
+  try {
+    const summary = await RunScan();
+    state.baseline = summary.baseline;
+    state.results = summary.results ?? [];
+    if (state.env) state.env.pinnedIp = summary.pinnedIp;
+    state.scannedAt = summary.scannedAt;
+    const best = getBestResult();
+    if (!state.userPickedIP || !state.selectedIP || !state.results.some((r) => r.ip === state.selectedIP)) {
+      state.selectedIP = best?.ip ?? state.results[0]?.ip ?? null;
+    }
+    state.statusText = '';
+    state.statusTone = 'neutral';
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (!msg.toLowerCase().includes('canceled')) {
+      setStatus(`Scan failed: ${msg}`, 'bad');
+    }
+  } finally {
+    state.scanning = false;
+    renderAll();
+  }
+}
+
+async function handleRetest(sel: main.ProbeResult) {
+  if (state.retestingIP) return;
+  state.retestingIP = sel.ip;
+  setStatus(`Running 5 warm probes on ${sel.ip}…`);
+  renderTable();
+  renderInspector();
+
+  try {
+    const updated = await RetestIP(sel.ip, sel.sources ?? [], sel.isCurrent);
+    state.results = state.results.map((r) => (r.ip === updated.ip ? updated : r));
+    setStatus(
+      updated.error
+        ? `Retest failed for ${updated.ip}: ${updated.error}`
+        : `Retested ${updated.ip}: ${fmtMs(updated.originTtfbMs)} median`,
+      updated.error ? 'bad' : 'good',
+      4500
+    );
+  } catch (err) {
+    setStatus(`Retest failed: ${String(err)}`, 'bad', 4500);
+  } finally {
+    state.retestingIP = null;
+    renderStatusStrip();
+    renderTable();
+    renderInspector();
+  }
+}
+
+async function handleAddCustomIP() {
+  const input = document.getElementById('custom-ip-input') as HTMLInputElement | null;
+  if (!input) return;
+  const ip = input.value.trim();
+  if (!ip) return;
+
+  state.customBusy = true;
+  state.customError = '';
+  renderCustomDialog();
+
+  try {
+    const res = await AddAndTestIP(ip);
+    const exists = state.results.some((r) => r.ip === res.ip);
+    state.results = exists
+      ? state.results.map((r) => (r.ip === res.ip ? res : r))
+      : [...state.results, res];
+    state.selectedIP = res.ip;
+    state.userPickedIP = true;
+    state.inspectorOpen = true;
+    input.value = '';
+    state.customDialogOpen = false;
+    setStatus(
+      res.error ? `${res.ip}: ${res.error}` : `Added ${res.ip} (${fmtMs(res.originTtfbMs)})`,
+      res.error ? 'bad' : 'good',
+      4500
+    );
+    renderAll();
+  } catch (err) {
+    state.customError = String(err);
+  } finally {
+    state.customBusy = false;
+    renderCustomDialog();
+  }
+}
+
+async function handleCopyFlag(ip: string) {
+  try {
+    const flag = await GetLaunchFlag(ip);
+    const ok = await ClipboardSetText(flag);
+    if (!ok && navigator.clipboard) {
+      await navigator.clipboard.writeText(flag);
+    }
+    setStatus(`Copied launch flag for ${ip}`, 'good', 3500);
+  } catch (err) {
+    setStatus(`Failed to copy flag: ${String(err)}`, 'bad', 4000);
+  }
+}
+
+async function handleLaunchBrowser(browserId: string, ip: string) {
+  const browser =
+    state.env?.browsers.find((b) => b.id === browserId) ?? getDefaultBrowser();
+  if (!browser) return;
+
+  try {
+    const result = await LaunchBrowser(browser.id, ip);
+    if (result === 'canceled') {
+      return;
+    }
+    const verb = result === 'restarted' ? 'Restarted' : 'Launched';
+    setStatus(`${verb} ${browser.name} routed to ${ip}`, 'good', 4500);
+  } catch (err) {
+    setStatus(`Could not launch ${browser.name}: ${String(err)}`, 'bad', 4500);
+  }
+}
+
+async function handlePin(ip: string) {
+  state.pinBusy = true;
+  renderInspector();
+  setStatus(`Requesting administrator permission to pin ${ip}…`);
+
+  try {
+    const pinned = await PinIP(ip);
+    if (state.env) state.env.pinnedIp = pinned;
+    state.results = state.results.map((r) => ({ ...r, isPinned: r.ip === pinned }) as main.ProbeResult);
+    setStatus(`Pinned ${pinned} to hosts and flushed DNS`, 'good', 5500);
+  } catch (err) {
+    setStatus(`Pin canceled or failed: ${String(err)}`, 'bad', 4500);
+  } finally {
+    state.pinBusy = false;
+    renderAll();
+  }
+}
+
+async function handleUnpin() {
+  state.pinBusy = true;
+  renderInspector();
+  setStatus('Removing SkyCurrent hosts pin…');
+
+  try {
+    const pinned = await UnpinIP();
+    if (state.env) state.env.pinnedIp = pinned;
+    state.results = state.results.map((r) => ({ ...r, isPinned: false }) as main.ProbeResult);
+    setStatus('Removed hosts pin and flushed DNS', 'good', 4500);
+  } catch (err) {
+    setStatus(`Unpin failed: ${String(err)}`, 'bad', 4500);
+  } finally {
+    state.pinBusy = false;
+    renderAll();
+  }
+}
+
+async function bootstrap() {
+  mountShell();
+
+  EventsOn('scan:baseline', (baseline: main.BaselineResult) => {
+    state.baseline = baseline;
+    renderCommandBar();
+    renderStatusStrip();
+  });
+
+  EventsOn('scan:result', (res: main.ProbeResult) => {
+    const exists = state.results.some((r) => r.ip === res.ip);
+    state.results = exists
+      ? state.results.map((r) => (r.ip === res.ip ? res : r))
+      : [...state.results, res];
+    if (!state.userPickedIP) {
+      const best = getBestResult();
+      state.selectedIP = best?.ip ?? state.results[0]?.ip ?? null;
+    }
+    renderStatusStrip();
+    renderTable();
+    renderInspector();
+  });
+
+  EventsOn('scan:progress', (p: ScanProgress) => {
+    state.progress = p;
+    if (p.message && state.scanning) {
+      setStatus(p.message);
+    }
+    renderProgress();
+  });
+
+  EventsOn('live:sample', (sample: LiveSample) => {
+    if (!state.liveActive || sample.ip !== state.liveIP) return;
+    state.liveSamples = [...state.liveSamples.slice(-23), sample];
+    renderInspector();
+  });
+
+  EventsOn('browser:routes', (routes: main.ActiveBrowserRoute[]) => {
+    state.activeRoutes = routes ?? [];
+    renderTable();
+    renderStatusStrip();
+    renderInspector();
+    renderSettingsDialog();
+  });
+
+  EventsOn('menu:scan', () => {
+    void triggerScan();
+  });
+
+  EventsOn('menu:unpin', () => {
+    if (state.env?.pinnedIp) void handleUnpin();
+  });
+
+  try {
+    const env = await GetEnvironment();
+    state.env = env;
+    document.documentElement.dataset.platform = env.platform || 'windows';
+    document.documentElement.dataset.mica = env.supportsMica ? 'true' : 'false';
+    state.defaultBrowserId = env.defaultBrowserId || env.browsers?.[0]?.id || '';
+    state.activeRoutes = env.activeRoutes ?? [];
+    renderAll();
+    void triggerScan();
+  } catch (err) {
+    setStatus(`Initialization error: ${String(err)}`, 'bad');
+  }
+}
+
+void bootstrap();

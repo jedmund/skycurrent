@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="ironBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#4ba3f5"/>
+      <stop offset="55%" stop-color="#1d6fd6"/>
+      <stop offset="100%" stop-color="#10428a"/>
+    </linearGradient>
+    <linearGradient id="ironRing" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#e8f4ff"/>
+      <stop offset="100%" stop-color="#9dc9f8"/>
+    </linearGradient>
+  </defs>
+  <circle cx="64" cy="64" r="58" fill="url(#ironBg)"/>
+  <circle cx="64" cy="64" r="46" fill="none" stroke="url(#ironRing)" stroke-width="6" opacity="0.45"/>
+  <path d="M56 32h16v64H56z" rx="4" fill="#ffffff"/>
+  <circle cx="64" cy="64" r="58" fill="none" stroke="#ffffff" stroke-opacity="0.2" stroke-width="3"/>
+</svg>

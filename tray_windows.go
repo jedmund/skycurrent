@@ -82,7 +82,7 @@ const (
 	trayCmdUnpin     = 1003
 	trayCmdQuit      = 1004
 	trayCmdPopBase   = 2000
-	trayMaxMenuPoPs  = 6
+	trayMaxMenuPoPs  = 12
 )
 
 type wndClassExW struct {
@@ -423,7 +423,12 @@ func (t *windowsTray) showContextMenu() {
 			} else if pop.IsCurrent {
 				tags = append(tags, "Current")
 			}
-			label := fmt.Sprintf("%s  (%.1f ms)", pop.IP, pop.OriginTTFBMs)
+			var label string
+			if pop.Error != "" {
+				label = fmt.Sprintf("%s  (error)", pop.IP)
+			} else {
+				label = fmt.Sprintf("%s  (%.1f ms)", pop.IP, pop.OriginTTFBMs)
+			}
 			if len(tags) > 0 {
 				label += "  [" + strings.Join(tags, ", ") + "]"
 			}

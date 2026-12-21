@@ -175,7 +175,7 @@ final class SkyCurrentStore {
         var filtered: [ProbeResult] = []
         for item in sorted {
             let prefix = item.subnetPrefix
-            if !seen.contains(prefix) || item.ip == pinnedIP {
+            if !seen.contains(prefix) || item.ip == pinnedIP || !activeBrowsers(for: item.ip).isEmpty {
                 seen.insert(prefix)
                 filtered.append(item)
             }
@@ -300,11 +300,20 @@ final class SkyCurrentStore {
 
         let pinned = SystemIntegration.readPinnedIP()
         pinnedIP = pinned
+        let detectedRoutes = SystemIntegration.detectActiveBrowserRoutes(browsers: browsers)
+        for (id, route) in detectedRoutes {
+            activeBrowserRoutes[id] = route
+        }
+        let activeIPs = Array(Set(activeBrowserRoutes.values.map(\.ip)))
         let customSnapshot = customIPs
 
         scanTask = Task {
             async let baselineTask = ProbeEngine.probeAWSBaseline()
-            async let discoveryTask = ProbeEngine.discoverCandidates(pinnedIP: pinned, customIPs: customSnapshot)
+            async let discoveryTask = ProbeEngine.discoverCandidates(
+                pinnedIP: pinned,
+                customIPs: customSnapshot,
+                activeBrowserIPs: activeIPs
+            )
 
             let (baseRes, (candidates, _)) = await (baselineTask, discoveryTask)
             if Task.isCancelled { return }

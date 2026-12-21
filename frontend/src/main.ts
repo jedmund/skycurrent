@@ -213,7 +213,7 @@ function getVisibleResults(): main.ProbeResult[] {
   const kept: main.ProbeResult[] = [];
   for (const r of sorted) {
     const key = subnetPrefix(r.ip);
-    if (!seen.has(key) || r.ip === pinnedIP) {
+    if (!seen.has(key) || r.ip === pinnedIP || activeBrowsersForIP(r.ip).length > 0) {
       seen.add(key);
       kept.push(r);
     }
@@ -289,6 +289,9 @@ function buildDnsTakeaway(sel: main.ProbeResult): string {
     return `Returned by ${formatted}. Launch your browser below, or set Windows DNS to use it system-wide.`;
   }
 
+  if (cleanSources.includes('Active Browser')) {
+    return `Routed in an open browser, though not currently returned by your DNS resolvers. Akamai rotates edge nodes over time, so compare its latency against the fastest PoPs.`;
+  }
   if (cleanSources.includes('Custom')) {
     return `Custom Akamai edge IP. Akamai rotates edge nodes periodically, so re-check before long sessions.`;
   }

@@ -389,6 +389,8 @@ struct InspectorView: View {
                         return "**\(name)** (`\(meta.address)`)"
                     }.joined(separator: " & ")
                     raw = "Returned by \(names). Launch your browser below or set OS DNS to use it system-wide."
+                } else if clean.contains("Active Browser") {
+                    raw = "Routed in an open browser, though not currently returned by your DNS resolvers. Akamai rotates edge nodes over time, so compare its latency against the fastest PoPs."
                 } else {
                     raw = "Discovered via regional Akamai DNS. Launch your browser below or pin temporarily to `/etc/hosts`."
                 }

@@ -173,7 +173,7 @@ func querySystemDNS(ctx context.Context, host string) ([]string, error) {
 	return ips, nil
 }
 
-func discoverCandidates(ctx context.Context, pinnedIP string, customIPs []string) ([]Candidate, []string) {
+func discoverCandidates(ctx context.Context, pinnedIP string, customIPs []string, activeBrowserIPs []string) ([]Candidate, []string) {
 	type discoveryHit struct {
 		source    string
 		ips       []string
@@ -286,6 +286,17 @@ func discoverCandidates(ctx context.Context, pinnedIP string, customIPs []string
 		if ip := net.ParseIP(cip); ip != nil && ip.To4() != nil {
 			ensure(ip.To4().String())
 			addSource(ip.To4().String(), "Custom")
+		}
+	}
+
+	for _, bip := range activeBrowserIPs {
+		bip = strings.TrimSpace(bip)
+		if ip := net.ParseIP(bip); ip != nil && ip.To4() != nil {
+			clean := ip.To4().String()
+			if _, exists := byIP[clean]; !exists {
+				ensure(clean)
+				addSource(clean, "Active Browser")
+			}
 		}
 	}
 

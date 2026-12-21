@@ -146,6 +146,14 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             }
             if picked.count >= 6 { break }
         }
+        // Always include pinned or active-browser PoPs even if ranked below top 6 or failed
+        let pickedIPs = Set(picked.map(\.ip))
+        for item in store.results {
+            guard !pickedIPs.contains(item.ip) else { continue }
+            if item.ip == store.pinnedIP || !store.activeBrowsers(for: item.ip).isEmpty {
+                picked.append(item)
+            }
+        }
         return picked
     }
 
@@ -261,10 +269,20 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         }
 
         let optimal = store.isOptimal(pop)
-        let msColor: NSColor = optimal ? .systemGreen : .secondaryLabelColor
-        let msWeight: NSFont.Weight = optimal ? .semibold : .regular
+        let msText: String
+        let msColor: NSColor
+        let msWeight: NSFont.Weight
+        if pop.error != nil || pop.originTtfbMs <= 0 {
+            msText = "\tError"
+            msColor = .systemRed
+            msWeight = .regular
+        } else {
+            msText = String(format: "\t%.1f ms", pop.originTtfbMs)
+            msColor = optimal ? .systemGreen : .secondaryLabelColor
+            msWeight = optimal ? .semibold : .regular
+        }
         attr.append(NSAttributedString(
-            string: String(format: "\t%.1f ms", pop.originTtfbMs),
+            string: msText,
             attributes: [
                 .font: NSFont.monospacedDigitSystemFont(ofSize: 12.5, weight: msWeight),
                 .foregroundColor: msColor,

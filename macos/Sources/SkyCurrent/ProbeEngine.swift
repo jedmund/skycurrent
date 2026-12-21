@@ -36,7 +36,11 @@ enum ProbeEngine {
 
     // MARK: - Discovery
 
-    static func discoverCandidates(pinnedIP: String?, customIPs: [String]) async -> ([EdgeCandidate], [String]) {
+    static func discoverCandidates(
+        pinnedIP: String?,
+        customIPs: [String],
+        activeBrowserIPs: [String] = []
+    ) async -> ([EdgeCandidate], [String]) {
         struct Hit: Sendable {
             let source: String
             let ips: [String]
@@ -104,6 +108,13 @@ enum ProbeEngine {
             }
         }
 
+        for bip in activeBrowserIPs {
+            let trimmed = bip.trimmingCharacters(in: .whitespacesAndNewlines)
+            if isValidIPv4(trimmed), sourcesByIP[trimmed] == nil {
+                addSource(trimmed, "Active Browser")
+            }
+        }
+
         let candidates: [EdgeCandidate] = sourcesByIP.map { ip, rawSources in
             EdgeCandidate(
                 ip: ip,
@@ -125,8 +136,9 @@ enum ProbeEngine {
             switch s {
             case "System DNS": return 0
             case "Hosts Pin": return 1
-            case "Custom": return 2
-            default: return s.hasPrefix("DoH ") ? 4 : 3
+            case "Active Browser": return 2
+            case "Custom": return 3
+            default: return s.hasPrefix("DoH ") ? 5 : 4
             }
         }
         return list.sorted { a, b in

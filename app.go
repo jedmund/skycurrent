@@ -122,9 +122,15 @@ func (a *App) getTraySnapshot() traySnapshot {
 
 	pinnedIP := readPinnedIP()
 
+	activeIPSet := make(map[string]bool, len(routes))
+	for _, r := range routes {
+		activeIPSet[r.IP] = true
+	}
+
 	sortProbeResults(resultsCopy)
 	var bestIP string
 	seenSubnet := make(map[string]bool)
+	pickedIPs := make(map[string]bool)
 	var top []ProbeResult
 	for _, r := range resultsCopy {
 		if r.Error != "" || r.OriginTTFBMs <= 0 {
@@ -138,12 +144,22 @@ func (a *App) getTraySnapshot() traySnapshot {
 		if len(parts) == 4 {
 			prefix = parts[0] + "." + parts[1] + "." + parts[2]
 		}
-		if !seenSubnet[prefix] || r.IP == pinnedIP {
+		if !seenSubnet[prefix] || r.IP == pinnedIP || activeIPSet[r.IP] {
 			seenSubnet[prefix] = true
+			pickedIPs[r.IP] = true
 			top = append(top, r)
 		}
 		if len(top) >= 6 {
 			break
+		}
+	}
+	for _, r := range resultsCopy {
+		if pickedIPs[r.IP] {
+			continue
+		}
+		if r.IP == pinnedIP || activeIPSet[r.IP] {
+			pickedIPs[r.IP] = true
+			top = append(top, r)
 		}
 	}
 
@@ -303,6 +319,10 @@ func (a *App) RunScan() (ScanSummary, error) {
 	a.scanning = true
 	a.lastResults = nil
 	customCopy := append([]string(nil), a.customIPs...)
+	activeIPs := make([]string, 0, len(a.activeRoutes))
+	for _, r := range a.activeRoutes {
+		activeIPs = append(activeIPs, r.IP)
+	}
 	a.mu.Unlock()
 
 	defer func() {
@@ -338,7 +358,7 @@ func (a *App) RunScan() (ScanSummary, error) {
 	}()
 	go func() {
 		defer initWG.Done()
-		candidates, currentIPs = discoverCandidates(scanCtx, pinnedIP, customCopy)
+		candidates, currentIPs = discoverCandidates(scanCtx, pinnedIP, customCopy, activeIPs)
 	}()
 	initWG.Wait()
 

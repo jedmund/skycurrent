@@ -9,6 +9,7 @@ struct ContentView: View {
     var body: some View {
         SplitInspectorContainer(
             isInspectorPresented: $store.isInspectorPresented,
+            isInspectorTrackActive: $store.isInspectorTrackActive,
             isInspectorToolbarVisible: $store.isInspectorToolbarVisible,
             minInspectorWidth: 330,
             idealInspectorWidth: 356,
@@ -176,11 +177,13 @@ struct ContentView: View {
                 .help("Scan Akamai PoPs (⌘R)")
             }
 
-            // Built-in NSToolbar button well for the inspector (inserted only while inspector is open
-            // so NSToolbar never reserves ghost space when the inspector starts closed)
-            if store.isInspectorToolbarVisible {
+            // Keeps [Sidebar] pinned to the right edge while [+ | Scan] glides with the divider
+            if store.isInspectorTrackActive {
                 ToolbarSpacer(.flexible)
+            }
 
+            // Built-in NSToolbar button well for the inspector (revealed once pane is wide enough)
+            if store.isInspectorToolbarVisible {
                 ToolbarItemGroup(placement: .primaryAction) {
                     inspectorToolbarButtons
                 }

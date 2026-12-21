@@ -3,12 +3,14 @@ import SwiftUI
 
 /// Hosts a main SwiftUI pane alongside a true full-height AppKit `NSSplitViewItem` inspector.
 ///
-/// Coordinates `isInspectorToolbarVisible` with `NSAnimationContext` so the inspector's built-in
-/// `NSToolbar` `ToolbarItemGroup` never appears while the column is narrower than its items
-/// (preventing `NSToolbar`'s `>>` overflow chevron and titlebar reflow), while keeping the
-/// main table pinned cleanly at `x = 0` during collapse/expand.
+/// Keeps `.inspectorTrackingSeparator` and the trailing flexible spacer active across the
+/// full expand/collapse animation so `[+ | Scan]` glides smoothly in lockstep with the
+/// split divider while `[Sidebar]` stays anchored at the far right edge, and reveals the
+/// inspector's `[Live | Retest | …]` button well mid-slide once the pane is wide enough
+/// to avoid `NSToolbar`'s `>>` overflow chevron.
 struct SplitInspectorContainer<Main: View, Inspector: View>: NSViewControllerRepresentable {
     @Binding var isInspectorPresented: Bool
+    @Binding var isInspectorTrackActive: Bool
     @Binding var isInspectorToolbarVisible: Bool
     let minInspectorWidth: CGFloat
     let idealInspectorWidth: CGFloat
@@ -29,13 +31,23 @@ struct SplitInspectorContainer<Main: View, Inspector: View>: NSViewControllerRep
                     if self.isInspectorPresented == collapsed {
                         self.isInspectorPresented = !collapsed
                     }
+                    self.isInspectorTrackActive = !collapsed
                     self.isInspectorToolbarVisible = !collapsed
+                }
+            },
+            onTrackActiveChanged: { active in
+                DispatchQueue.main.async {
+                    if self.isInspectorTrackActive != active {
+                        self.isInspectorTrackActive = active
+                    }
                 }
             },
             onToolbarVisibilityChanged: { visible in
                 DispatchQueue.main.async {
                     if self.isInspectorToolbarVisible != visible {
-                        self.isInspectorToolbarVisible = visible
+                        withAnimation(.easeOut(duration: 0.14)) {
+                            self.isInspectorToolbarVisible = visible
+                        }
                     }
                 }
             }
@@ -58,11 +70,13 @@ final class SplitHostController<Main: View, Inspector: View>: NSSplitViewControl
     private let inspectorItem: NSSplitViewItem
     private let idealInspectorWidth: CGFloat
     private let onCollapseChanged: (Bool) -> Void
+    private let onTrackActiveChanged: (Bool) -> Void
     private let onToolbarVisibilityChanged: (Bool) -> Void
 
     private var didInitialLayout = false
     private var lastAppliedPresented: Bool
     private var isAnimatingToggle = false
+    private var revealWorkItem: DispatchWorkItem?
 
     init(
         mainRoot: Main,
@@ -72,12 +86,14 @@ final class SplitHostController<Main: View, Inspector: View>: NSSplitViewControl
         idealInspectorWidth: CGFloat,
         maxInspectorWidth: CGFloat,
         onCollapseChanged: @escaping (Bool) -> Void,
+        onTrackActiveChanged: @escaping (Bool) -> Void,
         onToolbarVisibilityChanged: @escaping (Bool) -> Void
     ) {
         self.mainHosting = NSHostingController(rootView: mainRoot)
         self.inspectorHosting = NSHostingController(rootView: inspectorRoot)
         self.idealInspectorWidth = idealInspectorWidth
         self.onCollapseChanged = onCollapseChanged
+        self.onTrackActiveChanged = onTrackActiveChanged
         self.onToolbarVisibilityChanged = onToolbarVisibilityChanged
         self.lastAppliedPresented = initiallyPresented
 
@@ -98,7 +114,6 @@ final class SplitHostController<Main: View, Inspector: View>: NSSplitViewControl
 
         super.init(nibName: nil, bundle: nil)
 
-        // Both panes respect the native macOS toolbar safe area so built-in NSToolbar items sit cleanly above scrolled content
         mainHosting.safeAreaRegions = .all
         inspectorHosting.safeAreaRegions = .all
 
@@ -138,18 +153,40 @@ final class SplitHostController<Main: View, Inspector: View>: NSSplitViewControl
 
         if isPresented != lastAppliedPresented {
             lastAppliedPresented = isPresented
+            revealWorkItem?.cancel()
+            revealWorkItem = nil
+
             let shouldCollapse = !isPresented
             if inspectorItem.isCollapsed != shouldCollapse {
                 isAnimatingToggle = true
+                let duration: TimeInterval = 0.24
+
                 if shouldCollapse {
-                    // Hide inspector toolbar items & remove tracking separator before collapsing
-                    // so NSToolbar never overflows to >> or leaves empty trailing space
+                    // Hide inspector actions immediately, but keep .inspectorTrackingSeparator
+                    // + flexible spacer alive during collapse so [+ | Scan] glides smoothly right
                     onToolbarVisibilityChanged(false)
-                    removeInspectorTrackingSeparator()
+                    ensureInspectorTrackingSeparatorPositioned()
+                } else {
+                    // Engage tracking separator + flexible spacer BEFORE the expand animation starts
+                    // so [+ | Scan] glides smoothly leftward with the split divider from frame 0
+                    onTrackActiveChanged(true)
+                    ensureInspectorTrackingSeparatorPositioned()
+
+                    // Reveal [Live | Retest | …] midway through the slide once the pane is >190pt wide
+                    // so NSToolbar never overflows to >> and the icons arrive smoothly with the pane
+                    let work = DispatchWorkItem { [weak self] in
+                        guard let self, self.lastAppliedPresented else { return }
+                        self.onToolbarVisibilityChanged(true)
+                        DispatchQueue.main.async {
+                            self.ensureInspectorTrackingSeparatorPositioned()
+                        }
+                    }
+                    revealWorkItem = work
+                    DispatchQueue.main.asyncAfter(deadline: .now() + duration * 0.55, execute: work)
                 }
 
                 NSAnimationContext.runAnimationGroup({ ctx in
-                    ctx.duration = 0.22
+                    ctx.duration = duration
                     ctx.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
                     ctx.allowsImplicitAnimation = true
                     inspectorItem.animator().isCollapsed = shouldCollapse
@@ -157,11 +194,13 @@ final class SplitHostController<Main: View, Inspector: View>: NSSplitViewControl
                     DispatchQueue.main.async {
                         guard let self else { return }
                         self.isAnimatingToggle = false
-                        if !shouldCollapse && self.lastAppliedPresented {
+                        if shouldCollapse && !self.lastAppliedPresented {
+                            // Now that divider 0 is flush at the trailing edge, clean up separator & spacer
+                            self.removeInspectorTrackingSeparator()
+                            self.onTrackActiveChanged(false)
+                        } else if !shouldCollapse && self.lastAppliedPresented {
                             self.onToolbarVisibilityChanged(true)
-                            DispatchQueue.main.async {
-                                self.ensureInspectorTrackingSeparatorPositioned()
-                            }
+                            self.ensureInspectorTrackingSeparatorPositioned()
                         }
                     }
                 })
@@ -194,8 +233,7 @@ final class SplitHostController<Main: View, Inspector: View>: NSSplitViewControl
     private func ensureInspectorTrackingSeparatorPositioned() {
         guard let toolbar = view.window?.toolbar else { return }
 
-        // Place .inspectorTrackingSeparator right after the center pane's [+ | Scan] group,
-        // so [Live | Retest | …] and the right-most [Sidebar] toggle sit on the inspector side of divider 0.
+        // Place .inspectorTrackingSeparator strictly after the center pane's [+ | Scan] group
         let anchorIdx = toolbar.items.lastIndex { item in
             item.label.localizedCaseInsensitiveContains("Scan")
                 || (item.toolTip?.localizedCaseInsensitiveContains("Scan") ?? false)

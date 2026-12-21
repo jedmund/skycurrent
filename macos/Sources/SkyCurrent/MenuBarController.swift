@@ -122,16 +122,6 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         settingsItem.target = self
         menu.addItem(settingsItem)
 
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
-        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
-        let aboutItem = NSMenuItem(
-            title: "About SkyCurrent (v\(version) build \(build))",
-            action: #selector(handleAbout),
-            keyEquivalent: ""
-        )
-        aboutItem.target = self
-        menu.addItem(aboutItem)
-
         let quitItem = NSMenuItem(title: "Quit SkyCurrent", action: #selector(handleQuit), keyEquivalent: "q")
         quitItem.keyEquivalentModifierMask = .command
         quitItem.target = self
@@ -330,11 +320,6 @@ final class MenuBarController: NSObject, NSMenuDelegate {
 
     @objc private func handleOpenSettings() {
         store.openSettingsWindow()
-    }
-
-    @objc private func handleAbout() {
-        NSApp.activate(ignoringOtherApps: true)
-        NSApp.orderFrontStandardAboutPanel(nil)
     }
 
     @objc private func handleQuit() {

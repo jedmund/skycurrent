@@ -41,7 +41,7 @@ struct SplitInspectorContainer<Main: View, Inspector: View>: NSViewControllerRep
             onSetToolbarState: { centerVisible, inspectorVisible, centerAlpha, inspectorAlpha, animated in
                 DispatchQueue.main.async {
                     if animated {
-                        withAnimation(.easeOut(duration: centerAlpha > 0 ? 0.12 : 0.06)) {
+                        withAnimation(.easeOut(duration: centerAlpha > 0 ? 0.06 : 0.03)) {
                             self.isCenterToolbarVisible = centerVisible
                             self.isInspectorToolbarVisible = inspectorVisible
                             self.centerToolbarOpacity = centerAlpha
@@ -177,47 +177,37 @@ final class SplitHostController<Main: View, Inspector: View>: NSSplitViewControl
             if inspectorItem.isCollapsed != shouldCollapse {
                 isAnimatingToggle = true
 
-                // Step 1: Quickly fade moving toolbar items out (60ms) before the split slides
-                onSetToolbarState(true, shouldCollapse, 0.0, 0.0, true)
+                // Step 1: Immediately remove moving toolbar items & separator so the split slides on frame 0
+                removeInspectorTrackingSeparator()
+                onSetToolbarState(false, false, 0.0, 0.0, false)
 
-                schedule(after: 0.055) { [weak self] in
-                    guard let self, self.lastAppliedPresented == isPresented else { return }
+                NSAnimationContext.runAnimationGroup({ ctx in
+                    ctx.duration = 0.18
+                    ctx.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                    ctx.allowsImplicitAnimation = true
+                    self.inspectorItem.animator().isCollapsed = shouldCollapse
+                }, completionHandler: { [weak self] in
+                    DispatchQueue.main.async {
+                        guard let self, self.lastAppliedPresented == isPresented else { return }
+                        self.isAnimatingToggle = false
 
-                    // Step 2: Remove moving items & separator during the slide so NSToolbar never stutters
-                    self.removeInspectorTrackingSeparator()
-                    self.onSetToolbarState(false, false, 0.0, 0.0, false)
-
-                    NSAnimationContext.runAnimationGroup({ ctx in
-                        ctx.duration = 0.20
-                        ctx.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-                        ctx.allowsImplicitAnimation = true
-                        self.inspectorItem.animator().isCollapsed = shouldCollapse
-                    }, completionHandler: { [weak self] in
-                        DispatchQueue.main.async {
-                            guard let self, self.lastAppliedPresented == isPresented else { return }
-                            self.isAnimatingToggle = false
-
-                            if shouldCollapse {
-                                // Step 3 (Closed): Insert [+ | Scan] at final right-edge destination at 0 alpha, then fade in
-                                self.removeInspectorTrackingSeparator()
-                                self.onSetToolbarState(true, false, 0.0, 0.0, false)
-                                self.schedule(after: 0.015) { [weak self] in
-                                    guard let self, !self.lastAppliedPresented else { return }
-                                    self.onSetToolbarState(true, false, 1.0, 0.0, true)
-                                }
-                            } else {
-                                // Step 3 (Open): Insert [+ | Scan] & [Live | Retest | …] at 0 alpha,
-                                // position .inspectorTrackingSeparator cleanly between them, then fade in
-                                self.onSetToolbarState(true, true, 0.0, 0.0, false)
-                                self.schedule(after: 0.02) { [weak self] in
-                                    guard let self, self.lastAppliedPresented else { return }
-                                    self.ensureInspectorTrackingSeparatorPositioned()
-                                    self.onSetToolbarState(true, true, 1.0, 1.0, true)
-                                }
+                        if shouldCollapse {
+                            self.removeInspectorTrackingSeparator()
+                            self.onSetToolbarState(true, false, 0.0, 0.0, false)
+                            self.schedule(after: 0.01) { [weak self] in
+                                guard let self, !self.lastAppliedPresented else { return }
+                                self.onSetToolbarState(true, false, 1.0, 0.0, true)
+                            }
+                        } else {
+                            self.onSetToolbarState(true, true, 0.0, 0.0, false)
+                            self.schedule(after: 0.01) { [weak self] in
+                                guard let self, self.lastAppliedPresented else { return }
+                                self.ensureInspectorTrackingSeparatorPositioned()
+                                self.onSetToolbarState(true, true, 1.0, 1.0, true)
                             }
                         }
-                    })
-                }
+                    }
+                })
             }
         }
     }

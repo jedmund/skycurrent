@@ -34,7 +34,9 @@ final class MenuBarController: NSObject, NSMenuDelegate {
 
     func updateStatusIcon() {
         guard let button = statusItem?.button else { return }
-        let symbolName = store.routeAlert != nil ? "exclamationmark.triangle" : "wind"
+        let symbolName = store.routeAlert != nil
+            ? "exclamationmark.triangle"
+            : "point.bottomleft.forward.to.point.topright.scurvepath"
         let img = NSImage(systemSymbolName: symbolName, accessibilityDescription: "SkyCurrent")
         img?.isTemplate = true
         button.image = img

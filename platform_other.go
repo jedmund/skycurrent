@@ -28,6 +28,10 @@ func launchBrowserWithPoP(_ BrowserInfo, _ string, _ bool) error {
 	return fmt.Errorf("direct browser launch is supported on macOS and Windows")
 }
 
+func launchBrowserClean(_ BrowserInfo) error {
+	return fmt.Errorf("direct browser launch is supported on macOS and Windows")
+}
+
 func detectActiveBrowserRoutes(_ []BrowserInfo) map[string]ActiveBrowserRoute {
 	return make(map[string]ActiveBrowserRoute)
 }

@@ -1017,6 +1017,76 @@ func (a *App) LaunchBrowser(browserID string, ip string) (string, error) {
 	return "launched", nil
 }
 
+func (a *App) ClearBrowserOverride(browserID string) (string, error) {
+	a.mu.Lock()
+	route, hasRoute := a.activeRoutes[browserID]
+	browsers := append([]BrowserInfo(nil), a.cachedBrowsers...)
+	a.mu.Unlock()
+
+	var target *BrowserInfo
+	if hasRoute {
+		b := route.Browser
+		target = &b
+	} else {
+		if len(browsers) == 0 {
+			browsers = detectBrowsers()
+		}
+		for i := range browsers {
+			if browsers[i].ID == browserID {
+				b := browsers[i]
+				target = &b
+				break
+			}
+		}
+	}
+	if target == nil {
+		return "", fmt.Errorf("browser not found")
+	}
+
+	restarted := false
+	if isBrowserRunning(*target) {
+		relaunchLabel := fmt.Sprintf("Relaunch %s", target.Name)
+		choice, err := wailsRuntime.MessageDialog(a.ctx, wailsRuntime.MessageDialogOptions{
+			Type:          wailsRuntime.QuestionDialog,
+			Title:         fmt.Sprintf("Reset %s routing?", target.Name),
+			Message:       fmt.Sprintf("Quit and relaunch %s with your default profile and normal DNS (no SkyCurrent PoP override)?", target.Name),
+			Buttons:       []string{relaunchLabel, "Cancel"},
+			DefaultButton: relaunchLabel,
+			CancelButton:  "Cancel",
+		})
+		if err != nil {
+			return "", err
+		}
+		if choice != relaunchLabel && choice != "Yes" {
+			return "canceled", nil
+		}
+		if err := quitBrowserGracefully(*target); err != nil {
+			return "", err
+		}
+		if err := launchBrowserClean(*target); err != nil {
+			return "", err
+		}
+		restarted = true
+	}
+
+	a.mu.Lock()
+	delete(a.activeRoutes, target.ID)
+	snapshot := a.sortedActiveRoutesLocked()
+	a.mu.Unlock()
+
+	if a.ctx != nil {
+		wailsRuntime.EventsEmit(a.ctx, "browser:routes", snapshot)
+	}
+	a.evaluateScannedRouteHealth()
+	a.reconcileHealthMonitor()
+	a.refreshTrayTooltip()
+
+	if restarted {
+		return "restarted", nil
+	}
+	return "cleared", nil
+}
+
 func (a *App) GetLaunchFlag(ip string) string {
 	return fmt.Sprintf(`--host-resolver-rules="MAP %s %s"`, TargetHost, strings.TrimSpace(ip))
 }

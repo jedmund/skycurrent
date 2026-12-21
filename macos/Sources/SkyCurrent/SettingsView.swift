@@ -81,6 +81,12 @@ struct SettingsView: View {
                                 .font(.system(.callout, design: .monospaced))
                                 .foregroundStyle(.secondary)
                                 .textSelection(.enabled)
+                            Button("Reset") {
+                                store.requestClearBrowserOverride(route.browser)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .help("Relaunch \(route.browser.name) with normal DNS")
                         }
                     }
                 }

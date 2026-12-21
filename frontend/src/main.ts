@@ -7,6 +7,7 @@ import braveSvg from './assets/browsers/brave.svg';
 import chromiumSvg from './assets/browsers/chromium.svg';
 import {
   AddAndTestIP,
+  ClearBrowserOverride,
   GetEnvironment,
   GetLaunchFlag,
   LaunchBrowser,
@@ -1256,12 +1257,20 @@ function renderInspector() {
           ${activeHere
             .map((b) => {
               const icon = getBrowserIconUrl(b);
-              return icon ? `<img src="${escapeHtml(icon)}" alt="" />` : '';
+              return `
+                <div class="active-route-row">
+                  ${icon ? `<img src="${escapeHtml(icon)}" alt="" />` : ''}
+                  <span><strong>${escapeHtml(b.name)}</strong> routed here</span>
+                  <button
+                    class="inline-reset-btn"
+                    data-reset-browser="${escapeHtml(b.id)}"
+                    type="button"
+                    title="Relaunch ${escapeHtml(b.name)} with normal DNS (no PoP override)"
+                  >Reset</button>
+                </div>
+              `;
             })
             .join('')}
-          <span><strong>${escapeHtml(activeHere.map((b) => b.name).join(', '))}</strong> ${
-            activeHere.length === 1 ? 'is' : 'are'
-          } currently routed to this PoP.</span>
         </div>
       `
       : '';
@@ -1473,6 +1482,13 @@ function renderInspector() {
     void handleRemoveCustomIP(sel.ip);
   });
 
+  pane.querySelectorAll<HTMLButtonElement>('[data-reset-browser]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.resetBrowser;
+      if (id) void handleClearBrowserOverride(id);
+    });
+  });
+
   document.getElementById('launch-browser-btn')?.addEventListener('click', () => {
     if (defaultBrowser) {
       void handleLaunchBrowser(defaultBrowser.id, sel.ip);
@@ -1566,6 +1582,13 @@ function renderSettingsDialog() {
                   ${icon ? `<img class="browser-icon-16" src="${escapeHtml(icon)}" alt="" />` : ''}
                   <span>${escapeHtml(r.browser.name)}</span>
                   <code>${escapeHtml(r.ip)}</code>
+                  <button
+                    class="inline-reset-btn"
+                    style="margin-left:8px;"
+                    data-reset-browser="${escapeHtml(r.browser.id)}"
+                    type="button"
+                    title="Relaunch ${escapeHtml(r.browser.name)} with normal DNS"
+                  >Reset</button>
                 </div>
               `;
             })
@@ -1672,6 +1695,13 @@ function renderSettingsDialog() {
     btn.addEventListener('click', () => {
       const ip = btn.dataset.removeCustomIp;
       if (ip) void handleRemoveCustomIP(ip);
+    });
+  });
+
+  body.querySelectorAll<HTMLButtonElement>('[data-reset-browser]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.resetBrowser;
+      if (id) void handleClearBrowserOverride(id);
     });
   });
 }
@@ -1850,6 +1880,24 @@ async function handleLaunchBrowser(browserId: string, ip: string) {
     setStatus(`${verb} ${browser.name} routed to ${ip}`, 'good', 4500);
   } catch (err) {
     setStatus(`Could not launch ${browser.name}: ${String(err)}`, 'bad', 4500);
+  }
+}
+
+async function handleClearBrowserOverride(browserId: string) {
+  const route = state.activeRoutes.find((r) => r.browser?.id === browserId);
+  const name = route?.browser?.name ?? 'browser';
+  try {
+    const result = await ClearBrowserOverride(browserId);
+    if (result === 'canceled') return;
+    setStatus(
+      result === 'restarted'
+        ? `Relaunched ${name} with normal DNS`
+        : `Cleared ${name} override`,
+      'good',
+      4500
+    );
+  } catch (err) {
+    setStatus(`Could not reset ${name}: ${String(err)}`, 'bad', 4500);
   }
 }
 

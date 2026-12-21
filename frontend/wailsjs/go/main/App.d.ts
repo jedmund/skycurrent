@@ -4,6 +4,8 @@ import {main} from '../models';
 
 export function AddAndTestIP(arg1:string):Promise<main.ProbeResult>;
 
+export function ClearBrowserOverride(arg1:string):Promise<string>;
+
 export function GetActiveBrowserRoutes():Promise<Array<main.ActiveBrowserRoute>>;
 
 export function GetEnvironment():Promise<main.EnvironmentInfo>;

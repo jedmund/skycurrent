@@ -714,6 +714,39 @@ final class SkyCurrentStore {
         requestLaunchBrowser(browser, ip: ip)
     }
 
+    func requestClearBrowserOverride(_ browser: BrowserApp) {
+        if !SystemIntegration.isBrowserRunning(browser) {
+            activeBrowserRoutes.removeValue(forKey: browser.id)
+            evaluateScannedRouteHealth()
+            reconcileHealthMonitor()
+            setStatus("Cleared \(browser.name) override", autoResetSeconds: 3.5)
+            return
+        }
+
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.alertStyle = .informational
+        alert.messageText = "Reset \(browser.name) routing?"
+        alert.informativeText = "Quit and relaunch \(browser.name) with your default profile and normal DNS (no SkyCurrent PoP override)?"
+        alert.addButton(withTitle: "Relaunch \(browser.name)")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+
+        setStatus("Relaunching \(browser.name) with normal DNS…")
+        Task {
+            do {
+                try await SystemIntegration.quitBrowserGracefully(browser)
+                try await SystemIntegration.launchBrowserClean(browser)
+                self.activeBrowserRoutes.removeValue(forKey: browser.id)
+                self.evaluateScannedRouteHealth()
+                self.reconcileHealthMonitor()
+                self.setStatus("Relaunched \(browser.name) with normal DNS", isPositive: true, autoResetSeconds: 4.5)
+            } catch {
+                self.setStatus(error.localizedDescription, isError: true, autoResetSeconds: 5)
+            }
+        }
+    }
+
     func requestLaunchBrowser(_ browser: BrowserApp, ip: String, fromMenuBar: Bool = false) {
         if SystemIntegration.isBrowserRunning(browser) {
             pendingRestartBrowser = browser

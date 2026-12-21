@@ -119,6 +119,18 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             menu.addItem(unpinItem)
         }
 
+        for route in store.sortedActiveRoutes {
+            let clearItem = NSMenuItem(
+                title: "Reset \(route.browser.name) Override (\(route.ip))",
+                action: #selector(handleClearOverrideAction(_:)),
+                keyEquivalent: ""
+            )
+            clearItem.target = self
+            clearItem.image = route.browser.menuIcon
+            clearItem.representedObject = route.browser
+            menu.addItem(clearItem)
+        }
+
         menu.addItem(.separator())
 
         let settingsItem = NSMenuItem(title: "Settings…", action: #selector(handleOpenSettings), keyEquivalent: ",")
@@ -202,6 +214,22 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         }
 
         if !store.browsers.isEmpty {
+            sub.addItem(.separator())
+        }
+
+        let activeHere = store.activeBrowsers(for: pop.ip)
+        for activeBrowser in activeHere {
+            let resetItem = NSMenuItem(
+                title: "Reset \(activeBrowser.name) Override",
+                action: #selector(handleClearOverrideAction(_:)),
+                keyEquivalent: ""
+            )
+            resetItem.target = self
+            resetItem.image = activeBrowser.menuIcon
+            resetItem.representedObject = activeBrowser
+            sub.addItem(resetItem)
+        }
+        if !activeHere.isEmpty {
             sub.addItem(.separator())
         }
 
@@ -347,6 +375,11 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     @objc private func handleRemoveCustomIPAction(_ sender: NSMenuItem) {
         guard let ip = sender.representedObject as? String else { return }
         store.removeCustomIP(ip)
+    }
+
+    @objc private func handleClearOverrideAction(_ sender: NSMenuItem) {
+        guard let browser = sender.representedObject as? BrowserApp else { return }
+        store.requestClearBrowserOverride(browser)
     }
 
     @objc private func handleOpenWindow() {

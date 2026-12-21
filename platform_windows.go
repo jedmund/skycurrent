@@ -723,3 +723,8 @@ func launchBrowserWithPoP(browser BrowserInfo, ip string, hideFlagBanner bool) e
 	cmd := exec.Command(browser.Path, args...)
 	return cmd.Start()
 }
+
+func launchBrowserClean(browser BrowserInfo) error {
+	cmd := exec.Command(browser.Path)
+	return cmd.Start()
+}

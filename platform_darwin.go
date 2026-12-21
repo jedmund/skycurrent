@@ -187,6 +187,12 @@ func launchBrowserWithPoP(browser BrowserInfo, ip string, hideFlagBanner bool) e
 	return cmd.Start()
 }
 
+func launchBrowserClean(browser BrowserInfo) error {
+	appBundle := appBundleFromPath(browser.Path)
+	cmd := exec.Command("open", "-a", appBundle)
+	return cmd.Start()
+}
+
 func detectActiveBrowserRoutes(_ []BrowserInfo) map[string]ActiveBrowserRoute {
 	return make(map[string]ActiveBrowserRoute)
 }

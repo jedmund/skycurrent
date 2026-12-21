@@ -6,6 +6,10 @@ export function AddAndTestIP(arg1) {
   return window['go']['main']['App']['AddAndTestIP'](arg1);
 }
 
+export function ClearBrowserOverride(arg1) {
+  return window['go']['main']['App']['ClearBrowserOverride'](arg1);
+}
+
 export function GetActiveBrowserRoutes() {
   return window['go']['main']['App']['GetActiveBrowserRoutes']();
 }

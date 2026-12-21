@@ -81,8 +81,10 @@ const (
 	trayCmdScan      = 1002
 	trayCmdUnpin     = 1003
 	trayCmdQuit      = 1004
-	trayCmdPopBase   = 2000
-	trayMaxMenuPoPs  = 12
+	trayCmdPopBase    = 2000
+	trayMaxMenuPoPs   = 12
+	trayCmdClearBase  = 3000
+	trayMaxMenuClears = 8
 )
 
 type wndClassExW struct {
@@ -140,6 +142,7 @@ type windowsTray struct {
 	ownIcon           bool
 	taskbarCreatedMsg uint32
 	menuPoPIPs        []string
+	menuClearIDs      []string
 	active            bool
 	tooltip           string
 }
@@ -448,15 +451,24 @@ func (t *windowsTray) showContextMenu() {
 	t.mu.Unlock()
 
 	// Active browser routes & hosts pin
+	var clearIDs []string
 	if len(snap.ActiveRoutes) > 0 || snap.PinnedIP != "" {
 		procAppendMenuW.Call(hMenu, mfSeparator, 0, 0)
-		for _, r := range snap.ActiveRoutes {
-			appendMenuText(hMenu, mfString|mfDisabled|mfGrayed, 0, fmt.Sprintf("Active: %s → %s", r.Browser.Name, r.IP))
+		for i, r := range snap.ActiveRoutes {
+			if i >= trayMaxMenuClears {
+				break
+			}
+			clearIDs = append(clearIDs, r.Browser.ID)
+			appendMenuText(hMenu, mfString, uintptr(trayCmdClearBase+i), fmt.Sprintf("Reset %s Override (%s)", r.Browser.Name, r.IP))
 		}
 		if snap.PinnedIP != "" {
 			appendMenuText(hMenu, mfString, trayCmdUnpin, fmt.Sprintf("Unpin Hosts (%s)", snap.PinnedIP))
 		}
 	}
+
+	t.mu.Lock()
+	t.menuClearIDs = clearIDs
+	t.mu.Unlock()
 
 	procAppendMenuW.Call(hMenu, mfSeparator, 0, 0)
 	appendMenuText(hMenu, mfString, trayCmdQuit, "Quit SkyCurrent")
@@ -494,6 +506,19 @@ func (t *windowsTray) handleCommand(cmdID int) {
 			go func(targetIP string) {
 				_, _ = t.app.LaunchBrowser("", targetIP)
 			}(ip)
+		}
+	case cmdID >= trayCmdClearBase && cmdID < trayCmdClearBase+trayMaxMenuClears:
+		idx := cmdID - trayCmdClearBase
+		t.mu.Lock()
+		var browserID string
+		if idx >= 0 && idx < len(t.menuClearIDs) {
+			browserID = t.menuClearIDs[idx]
+		}
+		t.mu.Unlock()
+		if browserID != "" {
+			go func(id string) {
+				_, _ = t.app.ClearBrowserOverride(id)
+			}(browserID)
 		}
 	}
 }

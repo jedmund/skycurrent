@@ -119,6 +119,14 @@ enum SystemIntegration {
         _ = try await NSWorkspace.shared.openApplication(at: browser.appURL, configuration: config)
     }
 
+    @MainActor
+    static func launchBrowserClean(_ browser: BrowserApp) async throws {
+        let config = NSWorkspace.OpenConfiguration()
+        config.activates = true
+        config.arguments = []
+        _ = try await NSWorkspace.shared.openApplication(at: browser.appURL, configuration: config)
+    }
+
     // MARK: - Launch at Login (SMAppService)
 
     static func launchAtLoginStatus() -> SMAppService.Status {

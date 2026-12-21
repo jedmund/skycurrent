@@ -429,26 +429,28 @@ struct InspectorView: View {
     }
 
     private func activeBrowsersCard(_ activeBrowsers: [BrowserApp]) -> some View {
-        HStack(spacing: 8) {
-            HStack(spacing: 4) {
-                ForEach(activeBrowsers) { b in
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(activeBrowsers) { b in
+                HStack(spacing: 8) {
                     Image(nsImage: b.icon)
                         .resizable()
                         .interpolation(.high)
                         .frame(width: 16, height: 16)
+
+                    Text("\(b.name) routed here")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.primary)
+
+                    Spacer()
+
+                    Button("Reset") {
+                        store.requestClearBrowserOverride(b)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+                    .help("Relaunch \(b.name) without the Akamai PoP override")
                 }
             }
-
-            let names = activeBrowsers.map(\.name).joined(separator: ", ")
-            Text("\(names) currently routed here")
-                .font(.caption.weight(.medium))
-                .foregroundStyle(.primary)
-
-            Spacer()
-
-            Circle()
-                .fill(windAccentColor)
-                .frame(width: 6, height: 6)
         }
         .padding(.horizontal, 11)
         .padding(.vertical, 9)

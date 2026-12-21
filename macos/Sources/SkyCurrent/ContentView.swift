@@ -176,14 +176,15 @@ struct ContentView: View {
                 .help("Scan Akamai PoPs (⌘R)")
             }
 
-            // Built-in NSToolbar button well for the inspector (positioned right after .inspectorTrackingSeparator)
-            ToolbarSpacer(.flexible)
-                .hidden(!store.isInspectorToolbarVisible)
+            // Built-in NSToolbar button well for the inspector (inserted only while inspector is open
+            // so NSToolbar never reserves ghost space when the inspector starts closed)
+            if store.isInspectorToolbarVisible {
+                ToolbarSpacer(.flexible)
 
-            ToolbarItemGroup(placement: .primaryAction) {
-                inspectorToolbarButtons
+                ToolbarItemGroup(placement: .primaryAction) {
+                    inspectorToolbarButtons
+                }
             }
-            .hidden(!store.isInspectorToolbarVisible)
 
             ToolbarSpacer(.fixed)
 

@@ -26,6 +26,10 @@ export function PinIP(arg1) {
   return window['go']['main']['App']['PinIP'](arg1);
 }
 
+export function QuitApp() {
+  return window['go']['main']['App']['QuitApp']();
+}
+
 export function RetestIP(arg1, arg2, arg3) {
   return window['go']['main']['App']['RetestIP'](arg1, arg2, arg3);
 }

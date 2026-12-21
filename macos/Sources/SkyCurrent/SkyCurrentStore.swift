@@ -29,6 +29,13 @@ final class SkyCurrentStore {
             UserDefaults.standard.set(defaultBrowserID, forKey: "defaultBrowserID")
         }
     }
+    var displayMode: AppDisplayMode = .dockAndMenuBar {
+        didSet {
+            guard displayMode != oldValue else { return }
+            UserDefaults.standard.set(displayMode.rawValue, forKey: AppDisplayMode.userDefaultsKey)
+            applyActivationPolicy()
+        }
+    }
     var activeBrowserRoutes: [String: ActiveBrowserRoute] = [:]
     var pinnedIP: String?
     var customIPs: [String] = []
@@ -59,13 +66,16 @@ final class SkyCurrentStore {
     var pendingRestartBrowser: BrowserApp?
     var pendingRestartIP: String?
     var showRestartAlert = false
+    var showMenuBarRestartPrompt = false
 
     private var scanTask: Task<Void, Never>?
     private var liveTask: Task<Void, Never>?
     private var statusResetTask: Task<Void, Never>?
     private var workspaceObserver: NSObjectProtocol?
+    private var didKickOffInitialScan = false
 
     init() {
+        displayMode = AppDisplayMode.loadSaved()
         let detected = SystemIntegration.detectBrowsers()
         browsers = detected
 
@@ -78,6 +88,12 @@ final class SkyCurrentStore {
 
         pinnedIP = SystemIntegration.readPinnedIP()
         activeBrowserRoutes = SystemIntegration.detectActiveBrowserRoutes(browsers: detected)
+
+        if displayMode == .menuBarOnly {
+            Task { @MainActor [weak self] in
+                self?.ensureInitialScanStarted()
+            }
+        }
 
         workspaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didTerminateApplicationNotification,
@@ -195,6 +211,25 @@ final class SkyCurrentStore {
             return (result.originTtfbMs - base) > 80.0
         }
         return result.originTtfbMs > 200.0
+    }
+
+    func applyActivationPolicy() {
+        guard let app = NSApp else { return }
+        if app.activationPolicy() != displayMode.activationPolicy {
+            app.setActivationPolicy(displayMode.activationPolicy)
+        }
+        // Keep currently open Settings / main windows focused when switching policies
+        DispatchQueue.main.async {
+            NSApp.activate(ignoringOtherApps: true)
+        }
+    }
+
+    func ensureInitialScanStarted() {
+        guard !didKickOffInitialScan else { return }
+        didKickOffInitialScan = true
+        if results.isEmpty && !isScanning {
+            startScan()
+        }
     }
 
     // MARK: - Actions
@@ -394,11 +429,15 @@ final class SkyCurrentStore {
         requestLaunchBrowser(browser, ip: ip)
     }
 
-    func requestLaunchBrowser(_ browser: BrowserApp, ip: String) {
+    func requestLaunchBrowser(_ browser: BrowserApp, ip: String, fromMenuBar: Bool = false) {
         if SystemIntegration.isBrowserRunning(browser) {
             pendingRestartBrowser = browser
             pendingRestartIP = ip
-            showRestartAlert = true
+            if fromMenuBar {
+                showMenuBarRestartPrompt = true
+            } else {
+                showRestartAlert = true
+            }
             return
         }
 

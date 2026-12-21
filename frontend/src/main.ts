@@ -11,6 +11,7 @@ import {
   GetLaunchFlag,
   LaunchBrowser,
   PinIP,
+  QuitApp,
   RetestIP,
   RunScan,
   SetDefaultBrowser,
@@ -640,6 +641,12 @@ function mountShell() {
     if (isMod && !e.shiftKey && key === 'i') {
       e.preventDefault();
       toggleInspector();
+      return;
+    }
+
+    if (isMod && key === 'q') {
+      e.preventDefault();
+      void QuitApp();
       return;
     }
 
@@ -1687,6 +1694,16 @@ async function bootstrap() {
     renderStatusStrip();
     renderInspector();
     renderSettingsDialog();
+  });
+
+  EventsOn('hosts:pinned', (pinnedIp: string) => {
+    if (state.env) state.env.pinnedIp = pinnedIp || '';
+    state.results = state.results.map(
+      (r) => ({ ...r, isPinned: Boolean(pinnedIp) && r.ip === pinnedIp }) as main.ProbeResult
+    );
+    renderTable();
+    renderStatusStrip();
+    renderInspector();
   });
 
   EventsOn('menu:scan', () => {

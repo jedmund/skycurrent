@@ -14,7 +14,7 @@ Pick any tested IP from the table and open the inspector (`⌃⌘I` on macOS, `C
 - **Monitor a PoP live** (`⌘L` / `Ctrl+L`) with warm requests every 1.5s, or retest it 5 times.
 - **Copy the launch flag** or **pin the IP in your hosts file** temporarily. Akamai rotates edge IPs over time, so unpin when you're done or if a route degrades.
 
-You can set your default browser in Settings (`⌘,` on macOS, `Ctrl+,` on Windows).
+You can set your default browser in Settings (`⌘,` on macOS, `Ctrl+,` on Windows). On macOS, Settings also lets you run SkyCurrent in the menu bar only, both the Dock and menu bar, or the Dock only. On Windows, closing the window minimizes it to the System Tray (use `Quit SkyCurrent` from the tray menu or `Ctrl+Q` to exit).
 
 ## Project layout
 

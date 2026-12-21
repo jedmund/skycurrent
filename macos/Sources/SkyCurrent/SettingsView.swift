@@ -6,6 +6,19 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section {
+                Picker("Show SkyCurrent in", selection: $store.displayMode) {
+                    ForEach(AppDisplayMode.allCases) { mode in
+                        Text(mode.title).tag(mode)
+                    }
+                }
+                .pickerStyle(.menu)
+            } header: {
+                Text("Appearance")
+            } footer: {
+                Text(displayModeFooter)
+            }
+
+            Section {
                 if store.browsers.isEmpty {
                     Text("No supported Chromium browsers detected (Vivaldi, Google Chrome, SRWare Iron, Microsoft Edge, Brave, or Chromium).")
                         .foregroundStyle(.secondary)
@@ -50,5 +63,16 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .frame(width: 460)
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var displayModeFooter: String {
+        switch store.displayMode {
+        case .menuBarOnly:
+            return "Runs quietly in the menu bar without a Dock icon. Open the full window anytime from the menu bar."
+        case .dockAndMenuBar:
+            return "Shows in both the Dock and the menu bar for quick PoP switching."
+        case .dockOnly:
+            return "Shows only in the Dock with no menu bar icon."
+        }
     }
 }

@@ -65,6 +65,8 @@ func main() {
 		},
 		BackgroundColour: bg,
 		OnStartup:        app.startup,
+		OnBeforeClose:    app.beforeClose,
+		OnShutdown:       app.shutdown,
 		Bind: []interface{}{
 			app,
 		},

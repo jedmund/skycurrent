@@ -1,12 +1,44 @@
 import AppKit
 import SwiftUI
 
+final class SkyCurrentAppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let mode = AppDisplayMode.loadSaved()
+        NSApp.setActivationPolicy(mode.activationPolicy)
+        if mode == .menuBarOnly {
+            // In menu-bar-only mode, don't pop open the main window on cold start
+            DispatchQueue.main.async {
+                for window in NSApp.windows where window.identifier?.rawValue == "main" {
+                    window.close()
+                }
+            }
+        }
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        false
+    }
+}
+
 @main
 struct SkyCurrentApp: App {
+    @NSApplicationDelegateAdaptor(SkyCurrentAppDelegate.self) private var appDelegate
     @State private var store = SkyCurrentStore()
 
+    private var isMenuBarInserted: Binding<Bool> {
+        Binding(
+            get: { store.displayMode.showsMenuBar },
+            set: { inserted in
+                if !inserted && store.displayMode.showsMenuBar {
+                    // Guard against the user dragging the icon off the menu bar in menu-bar-only mode
+                    store.displayMode = .dockOnly
+                }
+            }
+        )
+    }
+
     var body: some Scene {
-        WindowGroup("SkyCurrent") {
+        Window("SkyCurrent", id: "main") {
             ContentView(store: store)
                 .frame(minWidth: 820, minHeight: 520)
         }
@@ -54,6 +86,13 @@ struct SkyCurrentApp: App {
                 .disabled(store.pinnedIP == nil || store.isPinBusy)
             }
         }
+
+        MenuBarExtra(isInserted: isMenuBarInserted) {
+            MenuBarView(store: store)
+        } label: {
+            Label("SkyCurrent", systemImage: "wind")
+        }
+        .menuBarExtraStyle(.window)
 
         Settings {
             SettingsView(store: store)

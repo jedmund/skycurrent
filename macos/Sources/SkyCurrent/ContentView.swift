@@ -211,9 +211,7 @@ struct ContentView: View {
             }
         }
         .task {
-            if store.results.isEmpty && !store.isScanning {
-                store.startScan()
-            }
+            store.ensureInitialScanStarted()
         }
     }
 

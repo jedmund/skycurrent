@@ -16,6 +16,44 @@ enum FilterMode: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+enum AppDisplayMode: String, CaseIterable, Identifiable {
+    case menuBarOnly = "menuBarOnly"
+    case dockAndMenuBar = "dockAndMenuBar"
+    case dockOnly = "dockOnly"
+
+    static let userDefaultsKey = "appDisplayMode"
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .menuBarOnly: return "Menu bar only"
+        case .dockAndMenuBar: return "Dock and menu bar"
+        case .dockOnly: return "Dock only"
+        }
+    }
+
+    var showsMenuBar: Bool {
+        self != .dockOnly
+    }
+
+    var showsDockIcon: Bool {
+        self != .menuBarOnly
+    }
+
+    var activationPolicy: NSApplication.ActivationPolicy {
+        showsDockIcon ? .regular : .accessory
+    }
+
+    static func loadSaved() -> AppDisplayMode {
+        guard let raw = UserDefaults.standard.string(forKey: userDefaultsKey),
+              let mode = AppDisplayMode(rawValue: raw) else {
+            return .dockAndMenuBar
+        }
+        return mode
+    }
+}
+
 struct ResolverMeta: Sendable {
     let address: String
     let dohFriendly: Bool

@@ -34,8 +34,22 @@ type App struct {
 	liveIP       string
 	customIPs    []string
 	baselineMs   float64
-	activeRoutes map[string]ActiveBrowserRoute
-	watchStarted bool
+	lastResults    []ProbeResult
+	cachedBrowsers []BrowserInfo
+	scanning       bool
+	quitting       bool
+	activeRoutes   map[string]ActiveBrowserRoute
+	watchStarted   bool
+}
+
+type traySnapshot struct {
+	Scanning           bool
+	BaselineMs         float64
+	BestIP             string
+	PinnedIP           string
+	DefaultBrowserName string
+	TopPoPs            []ProbeResult
+	ActiveRoutes       []ActiveBrowserRoute
 }
 
 func NewApp() *App {
@@ -46,6 +60,116 @@ func NewApp() *App {
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
+	startPlatformTray(a)
+}
+
+func (a *App) beforeClose(ctx context.Context) bool {
+	a.mu.Lock()
+	quitting := a.quitting
+	a.mu.Unlock()
+
+	if !quitting && runtime.GOOS == "windows" && isPlatformTrayActive() {
+		a.StopLiveMonitor()
+		wailsRuntime.WindowHide(ctx)
+		return true
+	}
+	return false
+}
+
+func (a *App) shutdown(_ context.Context) {
+	a.StopLiveMonitor()
+	stopPlatformTray()
+}
+
+func (a *App) QuitApp() {
+	a.mu.Lock()
+	a.quitting = true
+	a.mu.Unlock()
+	a.StopLiveMonitor()
+	stopPlatformTray()
+	if a.ctx != nil {
+		wailsRuntime.Quit(a.ctx)
+	}
+}
+
+func (a *App) getTraySnapshot() traySnapshot {
+	a.mu.Lock()
+	browsers := append([]BrowserInfo(nil), a.cachedBrowsers...)
+	scanning := a.scanning
+	baselineMs := a.baselineMs
+	resultsCopy := append([]ProbeResult(nil), a.lastResults...)
+	routes := a.sortedActiveRoutesLocked()
+	a.mu.Unlock()
+
+	settings := loadSettings()
+	defaultName := ""
+	for _, b := range browsers {
+		if b.ID == settings.DefaultBrowserID {
+			defaultName = b.Name
+			break
+		}
+	}
+	if defaultName == "" && len(browsers) > 0 {
+		defaultName = browsers[0].Name
+	}
+
+	pinnedIP := readPinnedIP()
+
+	sortProbeResults(resultsCopy)
+	var bestIP string
+	seenSubnet := make(map[string]bool)
+	var top []ProbeResult
+	for _, r := range resultsCopy {
+		if r.Error != "" || r.OriginTTFBMs <= 0 {
+			continue
+		}
+		if bestIP == "" {
+			bestIP = r.IP
+		}
+		parts := strings.Split(r.IP, ".")
+		prefix := r.IP
+		if len(parts) == 4 {
+			prefix = parts[0] + "." + parts[1] + "." + parts[2]
+		}
+		if !seenSubnet[prefix] || r.IP == pinnedIP {
+			seenSubnet[prefix] = true
+			top = append(top, r)
+		}
+		if len(top) >= 6 {
+			break
+		}
+	}
+
+	return traySnapshot{
+		Scanning:           scanning,
+		BaselineMs:         baselineMs,
+		BestIP:             bestIP,
+		PinnedIP:           pinnedIP,
+		DefaultBrowserName: defaultName,
+		TopPoPs:            top,
+		ActiveRoutes:       routes,
+	}
+}
+
+func (a *App) refreshTrayTooltip() {
+	a.mu.Lock()
+	routes := a.sortedActiveRoutesLocked()
+	resultsCopy := append([]ProbeResult(nil), a.lastResults...)
+	a.mu.Unlock()
+
+	if len(routes) > 0 {
+		updatePlatformTrayTooltip(fmt.Sprintf("SkyCurrent — %s → %s", routes[0].Browser.Name, routes[0].IP))
+		return
+	}
+
+	sortProbeResults(resultsCopy)
+	for _, r := range resultsCopy {
+		if r.Error == "" && r.OriginTTFBMs > 0 {
+			updatePlatformTrayTooltip(fmt.Sprintf("SkyCurrent — Best: %s (%.1f ms)", r.IP, r.OriginTTFBMs))
+			return
+		}
+	}
+	updatePlatformTrayTooltip("SkyCurrent")
 }
 
 func (a *App) GetEnvironment() EnvironmentInfo {
@@ -65,6 +189,7 @@ func (a *App) GetEnvironment() EnvironmentInfo {
 
 	detected := detectActiveBrowserRoutes(browsers)
 	a.mu.Lock()
+	a.cachedBrowsers = append([]BrowserInfo(nil), browsers...)
 	for id, route := range detected {
 		a.activeRoutes[id] = route
 	}
@@ -78,6 +203,7 @@ func (a *App) GetEnvironment() EnvironmentInfo {
 	if startWatcher {
 		go a.watchActiveBrowserRoutes()
 	}
+	a.refreshTrayTooltip()
 
 	return EnvironmentInfo{
 		Platform:         runtime.GOOS,
@@ -150,6 +276,7 @@ func (a *App) watchActiveBrowserRoutes() {
 
 			if changed && a.ctx != nil {
 				wailsRuntime.EventsEmit(a.ctx, "browser:routes", snapshot)
+				a.refreshTrayTooltip()
 			}
 		}
 	}
@@ -164,11 +291,14 @@ func (a *App) RunScan() (ScanSummary, error) {
 	}
 	scanCtx, cancel := context.WithCancel(a.ctx)
 	a.scanCancel = cancel
+	a.scanning = true
+	a.lastResults = nil
 	customCopy := append([]string(nil), a.customIPs...)
 	a.mu.Unlock()
 
 	defer func() {
 		a.mu.Lock()
+		a.scanning = false
 		if a.scanCancel != nil {
 			cancel()
 		}
@@ -265,6 +395,11 @@ func (a *App) RunScan() (ScanSummary, error) {
 
 	sortProbeResults(results)
 
+	a.mu.Lock()
+	a.lastResults = append([]ProbeResult(nil), results...)
+	a.mu.Unlock()
+	a.refreshTrayTooltip()
+
 	summary := ScanSummary{
 		Baseline:   baseline,
 		CurrentIPs: currentIPs,
@@ -313,6 +448,20 @@ func (a *App) RetestIP(ip string, sources []string, isCurrent bool) (ProbeResult
 	}
 
 	res := probeEdgeIP(a.ctx, cand, baselineMs, 5)
+	a.mu.Lock()
+	replaced := false
+	for i := range a.lastResults {
+		if a.lastResults[i].IP == res.IP {
+			a.lastResults[i] = res
+			replaced = true
+			break
+		}
+	}
+	if !replaced {
+		a.lastResults = append(a.lastResults, res)
+	}
+	a.mu.Unlock()
+	a.refreshTrayTooltip()
 	return res, nil
 }
 
@@ -343,14 +492,22 @@ func (a *App) PinIP(ip string) (string, error) {
 	if err := setPinnedIP(ip); err != nil {
 		return readPinnedIP(), err
 	}
-	return readPinnedIP(), nil
+	pinned := readPinnedIP()
+	if a.ctx != nil {
+		wailsRuntime.EventsEmit(a.ctx, "hosts:pinned", pinned)
+	}
+	return pinned, nil
 }
 
 func (a *App) UnpinIP() (string, error) {
 	if err := setPinnedIP(""); err != nil {
 		return readPinnedIP(), err
 	}
-	return readPinnedIP(), nil
+	pinned := readPinnedIP()
+	if a.ctx != nil {
+		wailsRuntime.EventsEmit(a.ctx, "hosts:pinned", pinned)
+	}
+	return pinned, nil
 }
 
 func (a *App) LaunchBrowser(browserID string, ip string) (string, error) {
@@ -360,15 +517,26 @@ func (a *App) LaunchBrowser(browserID string, ip string) (string, error) {
 	}
 	cleanIP := parsed.To4().String()
 
-	browsers := detectBrowsers()
+	a.mu.Lock()
+	browsers := append([]BrowserInfo(nil), a.cachedBrowsers...)
+	a.mu.Unlock()
+	if len(browsers) == 0 {
+		browsers = detectBrowsers()
+	}
 	var selected *BrowserInfo
+	if browserID == "" {
+		settings := loadSettings()
+		if settings.DefaultBrowserID != "" {
+			browserID = settings.DefaultBrowserID
+		}
+	}
 	for i := range browsers {
 		if browsers[i].ID == browserID {
 			selected = &browsers[i]
 			break
 		}
 	}
-	if selected == nil && len(browsers) > 0 && browserID == "" {
+	if selected == nil && len(browsers) > 0 {
 		selected = &browsers[0]
 	}
 	if selected == nil {
@@ -418,6 +586,7 @@ func (a *App) LaunchBrowser(browserID string, ip string) (string, error) {
 	if a.ctx != nil {
 		wailsRuntime.EventsEmit(a.ctx, "browser:routes", snapshot)
 	}
+	a.refreshTrayTooltip()
 	if startWatcher {
 		go a.watchActiveBrowserRoutes()
 	}

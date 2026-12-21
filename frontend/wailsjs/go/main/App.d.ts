@@ -14,6 +14,8 @@ export function LaunchBrowser(arg1:string,arg2:string):Promise<string>;
 
 export function PinIP(arg1:string):Promise<string>;
 
+export function QuitApp():Promise<void>;
+
 export function RetestIP(arg1:string,arg2:Array<string>,arg3:boolean):Promise<main.ProbeResult>;
 
 export function RunScan():Promise<main.ScanSummary>;

@@ -169,7 +169,7 @@ struct ContentView: View {
                             .controlSize(.small)
                             .frame(width: 16, height: 16)
                     } else {
-                        Label("Scan PoPs", systemImage: "arrow.clockwise")
+                        Label("Scan PoPs", systemImage: "arrow.trianglehead.2.clockwise.rotate.90")
                     }
                 }
                 .disabled(store.isScanning)
@@ -189,6 +189,9 @@ struct ContentView: View {
                 }
                 .help(store.isInspectorPresented ? "Hide Inspector (⌃⌘I)" : "Show Inspector (⌃⌘I)")
             }
+
+            ToolbarSpacer(.fixed)
+                .hidden(!store.isInspectorToolbarVisible)
 
             // Built-in NSToolbar button well for the inspector (positioned after .inspectorTrackingSeparator)
             ToolbarItemGroup(placement: .primaryAction) {

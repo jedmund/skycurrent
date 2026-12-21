@@ -61,7 +61,6 @@ final class SplitHostController<Main: View, Inspector: View>: NSSplitViewControl
     private let onToolbarVisibilityChanged: (Bool) -> Void
 
     private var didInitialLayout = false
-    private var didInstallSeparator = false
     private var lastAppliedPresented: Bool
     private var isAnimatingToggle = false
 
@@ -121,7 +120,7 @@ final class SplitHostController<Main: View, Inspector: View>: NSSplitViewControl
                 splitView.setPosition(splitView.bounds.width - idealInspectorWidth, ofDividerAt: 0)
             }
         }
-        installInspectorTrackingSeparatorIfNeeded()
+        ensureInspectorTrackingSeparatorPositioned()
     }
 
     func update(mainRoot: Main, inspectorRoot: Inspector, isPresented: Bool) {
@@ -154,6 +153,9 @@ final class SplitHostController<Main: View, Inspector: View>: NSSplitViewControl
                         self.isAnimatingToggle = false
                         if !shouldCollapse && self.lastAppliedPresented {
                             self.onToolbarVisibilityChanged(true)
+                            DispatchQueue.main.async {
+                                self.ensureInspectorTrackingSeparatorPositioned()
+                            }
                         }
                     }
                 })
@@ -171,27 +173,33 @@ final class SplitHostController<Main: View, Inspector: View>: NSSplitViewControl
         }
     }
 
-    private func installInspectorTrackingSeparatorIfNeeded() {
-        guard !didInstallSeparator, let toolbar = view.window?.toolbar else { return }
+    private func ensureInspectorTrackingSeparatorPositioned() {
+        guard let toolbar = view.window?.toolbar else { return }
 
-        // Place .inspectorTrackingSeparator right after the center pane's sidebar toggle item
-        // so the inspector's built-in ToolbarItemGroup sits strictly on the inspector side of the divider.
-        let hasSep = toolbar.items.contains { $0.itemIdentifier == .inspectorTrackingSeparator }
-        if !hasSep {
-            let toggleIdx = toolbar.items.firstIndex { item in
-                item.label.localizedCaseInsensitiveContains("Inspector")
-                    || (item.toolTip?.localizedCaseInsensitiveContains("Inspector") ?? false)
+        let toggleIdx = toolbar.items.firstIndex { item in
+            item.label.localizedCaseInsensitiveContains("Inspector")
+                || (item.toolTip?.localizedCaseInsensitiveContains("Inspector") ?? false)
+        }
+        guard let toggleIdx else { return }
+
+        let desiredIdx = toggleIdx + 1
+        if let existingIdx = toolbar.items.firstIndex(where: { $0.itemIdentifier == .inspectorTrackingSeparator }) {
+            if existingIdx != desiredIdx {
+                toolbar.removeItem(at: existingIdx)
+                let adjustedIdx = existingIdx < desiredIdx ? desiredIdx - 1 : desiredIdx
+                toolbar.insertItem(withItemIdentifier: .inspectorTrackingSeparator, at: min(adjustedIdx, toolbar.items.count))
             }
-            let insertAt = toggleIdx.map { $0 + 1 } ?? toolbar.items.count
-            toolbar.insertItem(withItemIdentifier: .inspectorTrackingSeparator, at: insertAt)
+        } else {
+            toolbar.insertItem(withItemIdentifier: .inspectorTrackingSeparator, at: min(desiredIdx, toolbar.items.count))
         }
 
         for item in toolbar.items {
-            if let tracking = item as? NSTrackingSeparatorToolbarItem, tracking.splitView !== splitView {
-                tracking.splitView = splitView
+            if let tracking = item as? NSTrackingSeparatorToolbarItem {
+                if tracking.splitView !== splitView {
+                    tracking.splitView = splitView
+                }
                 tracking.dividerIndex = 0
             }
         }
-        didInstallSeparator = true
     }
 }

@@ -1,0 +1,175 @@
+stages:
+  - test
+  - build
+  - release
+
+variables:
+  PACKAGE_NAME: "skycurrent"
+  WAILS_VERSION: "v2.17.4"
+
+# Fast verification on main pushes and version tags
+test:go:
+  stage: test
+  image: golang:1.27
+  tags:
+    - docker
+    - amd64
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v/'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+  before_script:
+    - export DEBIAN_FRONTEND=noninteractive
+    - apt-get update && apt-get install -y --no-install-recommends libgtk-3-dev libwebkit2gtk-4.1-dev pkg-config
+  script:
+    - go vet -tags webkit2_41 ./...
+    - CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go vet ./...
+    - go test -tags webkit2_41 -count=1 -run TestBuildUpdatedHostsContent ./...
+
+# macOS Apple Silicon (native SwiftUI Liquid Glass .app)
+build:macos:
+  stage: build
+  tags:
+    - macos
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v/'
+  script:
+    - export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+    - read -r APP_VERSION APP_BUILD < <(./scripts/bump-build.sh --no-bump)
+    - PKG_VERSION="${CI_COMMIT_TAG#v}"
+    - echo "Building macOS app for tag ${CI_COMMIT_TAG} (v${APP_VERSION} build ${APP_BUILD})"
+    - ./scripts/build-macos.sh --no-bump
+    - mkdir -p dist
+    - ditto -c -k --sequesterRsrc --keepParent build/bin/SkyCurrent.app dist/SkyCurrent-macos-arm64.zip
+    - |
+      curl --fail --silent --show-error \
+        --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
+        --upload-file dist/SkyCurrent-macos-arm64.zip \
+        "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/${PACKAGE_NAME}/${PKG_VERSION}/SkyCurrent-macos-arm64.zip"
+  artifacts:
+    paths:
+      - dist/SkyCurrent-macos-arm64.zip
+    expire_in: 1 day
+
+# Windows x64 (single-file portable .exe with Win11 Mica / Win10 Fluent 2 + System Tray)
+build:windows:
+  stage: build
+  image: golang:1.27
+  tags:
+    - docker
+    - amd64
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v/'
+  before_script:
+    - apt-get update && apt-get install -y --no-install-recommends curl ca-certificates gnupg
+    - curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
+    - apt-get install -y --no-install-recommends nodejs
+    - go install "github.com/wailsapp/wails/v2/cmd/wails@${WAILS_VERSION}"
+  script:
+    - read -r APP_VERSION APP_BUILD < <(./scripts/bump-build.sh --no-bump)
+    - PKG_VERSION="${CI_COMMIT_TAG#v}"
+    - wails build -platform windows/amd64 -ldflags "-X main.appVersion=${APP_VERSION} -X main.appBuild=${APP_BUILD}"
+    - mkdir -p dist
+    - cp build/bin/SkyCurrent.exe dist/SkyCurrent-windows-amd64.exe
+    - |
+      curl --fail --silent --show-error \
+        --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
+        --upload-file dist/SkyCurrent-windows-amd64.exe \
+        "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/${PACKAGE_NAME}/${PKG_VERSION}/SkyCurrent-windows-amd64.exe"
+  artifacts:
+    paths:
+      - dist/SkyCurrent-windows-amd64.exe
+    expire_in: 1 day
+
+# Linux x64 (GNOME Libadwaita & KDE Plasma Breeze + D-Bus System Tray)
+build:linux:
+  stage: build
+  image: ubuntu:24.04
+  tags:
+    - docker
+    - amd64
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v/'
+  before_script:
+    - export DEBIAN_FRONTEND=noninteractive
+    - apt-get update && apt-get install -y --no-install-recommends build-essential ca-certificates curl git libgtk-3-dev libwebkit2gtk-4.1-dev pkg-config
+    - curl -fsSL https://go.dev/dl/go1.27.5.linux-amd64.tar.gz | tar -C /usr/local -xzf -
+    - curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
+    - apt-get install -y --no-install-recommends nodejs
+    - export PATH="/usr/local/go/bin:/root/go/bin:${PATH}"
+    - go install "github.com/wailsapp/wails/v2/cmd/wails@${WAILS_VERSION}"
+  script:
+    - export PATH="/usr/local/go/bin:/root/go/bin:${PATH}"
+    - read -r APP_VERSION APP_BUILD < <(./scripts/bump-build.sh --no-bump)
+    - PKG_VERSION="${CI_COMMIT_TAG#v}"
+    - go vet -tags webkit2_41 ./...
+    - wails build -tags webkit2_41 -o SkyCurrent-linux-amd64 -ldflags "-X main.appVersion=${APP_VERSION} -X main.appBuild=${APP_BUILD}"
+    - mkdir -p dist/SkyCurrent-linux-amd64
+    - cp build/bin/SkyCurrent-linux-amd64 dist/SkyCurrent-linux-amd64/SkyCurrent-linux-amd64
+    - cp build/linux/skycurrent.desktop dist/SkyCurrent-linux-amd64/skycurrent.desktop
+    - cp build/appicon.png dist/SkyCurrent-linux-amd64/skycurrent.png
+    - |
+      cat > dist/SkyCurrent-linux-amd64/install.sh <<'EOF'
+      #!/usr/bin/env bash
+      set -euo pipefail
+      DIR="$(cd "$(dirname "$0")" && pwd)"
+      BIN_DIR="${XDG_BIN_HOME:-$HOME/.local/bin}"
+      DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}"
+      APP_DIR="$DATA_DIR/applications"
+      ICON_DIR="$DATA_DIR/icons/hicolor/512x512/apps"
+      mkdir -p "$BIN_DIR" "$APP_DIR" "$ICON_DIR"
+      install -m 755 "$DIR/SkyCurrent-linux-amd64" "$BIN_DIR/skycurrent"
+      install -m 644 "$DIR/skycurrent.png" "$ICON_DIR/skycurrent.png"
+      sed "s|^Exec=.*|Exec=$BIN_DIR/skycurrent|" "$DIR/skycurrent.desktop" > "$APP_DIR/skycurrent.desktop"
+      chmod 644 "$APP_DIR/skycurrent.desktop"
+      command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$APP_DIR" 2>/dev/null || true
+      command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -f -t "$DATA_DIR/icons/hicolor" 2>/dev/null || true
+      echo "Installed SkyCurrent to $BIN_DIR/skycurrent"
+      EOF
+      chmod +x dist/SkyCurrent-linux-amd64/install.sh
+    - tar -C dist -czf dist/SkyCurrent-linux-amd64.tar.gz SkyCurrent-linux-amd64
+    - |
+      curl --fail --silent --show-error \
+        --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
+        --upload-file dist/SkyCurrent-linux-amd64.tar.gz \
+        "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/${PACKAGE_NAME}/${PKG_VERSION}/SkyCurrent-linux-amd64.tar.gz"
+  artifacts:
+    paths:
+      - dist/SkyCurrent-linux-amd64.tar.gz
+    expire_in: 1 day
+
+# Compute SHA256SUMS, upload to Generic Package Registry, and publish the GitLab Release
+release:publish:
+  stage: release
+  image: registry.gitlab.com/gitlab-org/release-cli:latest
+  tags:
+    - docker
+    - amd64
+  needs:
+    - job: build:macos
+      artifacts: true
+    - job: build:windows
+      artifacts: true
+    - job: build:linux
+      artifacts: true
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v/'
+  before_script:
+    - apk add --no-cache curl coreutils
+  script:
+    - PKG_VERSION="${CI_COMMIT_TAG#v}"
+    - PKG_BASE="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/${PACKAGE_NAME}/${PKG_VERSION}"
+    - (cd dist && sha256sum SkyCurrent-macos-arm64.zip SkyCurrent-windows-amd64.exe SkyCurrent-linux-amd64.tar.gz > SHA256SUMS.txt)
+    - |
+      curl --fail --silent --show-error \
+        --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
+        --upload-file dist/SHA256SUMS.txt \
+        "${PKG_BASE}/SHA256SUMS.txt"
+    - |
+      release-cli create \
+        --name "SkyCurrent ${CI_COMMIT_TAG}" \
+        --tag-name "${CI_COMMIT_TAG}" \
+        --description "SkyCurrent ${CI_COMMIT_TAG} for macOS (Apple Silicon), Windows (x64), and Linux (GNOME & KDE Plasma, x64)." \
+        --assets-link "{\"name\":\"SkyCurrent-macos-arm64.zip (macOS Apple Silicon)\",\"url\":\"${PKG_BASE}/SkyCurrent-macos-arm64.zip\",\"filepath\":\"/SkyCurrent-macos-arm64.zip\",\"link_type\":\"package\"}" \
+        --assets-link "{\"name\":\"SkyCurrent-windows-amd64.exe (Windows x64)\",\"url\":\"${PKG_BASE}/SkyCurrent-windows-amd64.exe\",\"filepath\":\"/SkyCurrent-windows-amd64.exe\",\"link_type\":\"package\"}" \
+        --assets-link "{\"name\":\"SkyCurrent-linux-amd64.tar.gz (Linux GNOME & KDE x64)\",\"url\":\"${PKG_BASE}/SkyCurrent-linux-amd64.tar.gz\",\"filepath\":\"/SkyCurrent-linux-amd64.tar.gz\",\"link_type\":\"package\"}" \
+        --assets-link "{\"name\":\"SHA256SUMS.txt\",\"url\":\"${PKG_BASE}/SHA256SUMS.txt\",\"filepath\":\"/SHA256SUMS.txt\",\"link_type\":\"other\"}"

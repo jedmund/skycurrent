@@ -105,7 +105,7 @@ struct InspectorView: View {
         } else if store.bestResult?.ip == sel.ip {
             tagPill("Best", fg: windAccentColor, bg: windAccentColor.opacity(0.16))
         } else if sel.isCurrent {
-            tagPill("Current", fg: .blue, bg: .blue.opacity(0.16))
+            tagPill("System", fg: .blue, bg: .blue.opacity(0.16))
         }
     }
 
@@ -126,7 +126,7 @@ struct InspectorView: View {
                 .foregroundStyle(.red)
         } else if let cur = store.currentResult, cur.error == nil, sel.ip != cur.ip {
             let diff = displayMs - cur.originTtfbMs
-            Text(formatDelta(diff) + " vs current")
+            Text(formatDelta(diff) + " vs System DNS")
                 .font(.caption.weight(diff <= -5 ? .semibold : .regular))
                 .monospacedDigit()
                 .foregroundStyle(diff <= -5 ? windAccentColor : .secondary)
@@ -402,7 +402,7 @@ struct InspectorView: View {
             let suffix = dnsSources.count > 3 ? " +\(dnsSources.count - 3)" : ""
             dnsValue = formatted.joined(separator: ", ") + suffix
         } else if sel.sources.contains("Active Browser") {
-            dnsValue = "Not in current DNS"
+            dnsValue = "Not in DNS scan"
         } else if sel.sources.contains("Custom") {
             dnsValue = "Custom"
         } else {

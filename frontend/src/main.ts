@@ -363,7 +363,7 @@ function renderDetailsCard(sel: main.ProbeResult): string {
     const extra = dnsSources.length > 3 ? ` +${dnsSources.length - 3}` : '';
     dnsValue = formatted.join(', ') + extra;
   } else if ((sel.sources ?? []).includes('Active Browser')) {
-    dnsValue = 'Not in current DNS';
+    dnsValue = 'Not in DNS scan';
   } else if ((sel.sources ?? []).includes('Custom')) {
     dnsValue = 'Custom';
   }
@@ -1029,7 +1029,7 @@ function renderTable() {
       let badgeHtml = '';
       if (isPinned) badgeHtml = `<span class="fluent-badge pinned">Pinned</span>`;
       else if (isBest) badgeHtml = `<span class="fluent-badge best">Best</span>`;
-      else if (r.isCurrent) badgeHtml = `<span class="fluent-badge current">Current</span>`;
+      else if (r.isCurrent) badgeHtml = `<span class="fluent-badge current">System</span>`;
 
       const sources = (r.sources ?? []).filter((s) => !s.startsWith('DoH '));
       const displaySources = sources.length > 0 ? sources : (r.sources ?? []);
@@ -1109,10 +1109,10 @@ function renderStatusStrip() {
       if (best && current && !current.error) {
         const gain = current.originTtfbMs - best.originTtfbMs;
         if (best.ip !== current.ip && gain >= 8) {
-          verdictEl.innerHTML = `<code>${escapeHtml(best.ip)}</code> is <span class="good">${gain.toFixed(0)} ms faster</span> than current (${current.originTtfbMs.toFixed(0)} ms)`;
+          verdictEl.innerHTML = `<code>${escapeHtml(best.ip)}</code> is <span class="good">${gain.toFixed(0)} ms faster</span> than System DNS (${current.originTtfbMs.toFixed(0)} ms)`;
         } else {
           const over = baseMs > 0 ? current.originTtfbMs - baseMs : 0;
-          verdictEl.innerHTML = `Current route <strong>${current.originTtfbMs.toFixed(0)} ms</strong> is <span class="good">already optimal</span>${baseMs > 0 ? ` (+${over.toFixed(0)} ms over Tokyo)` : ''}`;
+          verdictEl.innerHTML = `System DNS <strong>${current.originTtfbMs.toFixed(0)} ms</strong> is <span class="good">already optimal</span>${baseMs > 0 ? ` (+${over.toFixed(0)} ms over Tokyo)` : ''}`;
         }
       } else if (best) {
         verdictEl.innerHTML = `Fastest edge <code>${escapeHtml(best.ip)}</code> at <span class="good">${best.originTtfbMs.toFixed(1)} ms</span>`;
@@ -1231,7 +1231,7 @@ function renderInspector() {
   let badge = '';
   if (isPinned) badge = `<span class="fluent-badge pinned">Pinned</span>`;
   else if (best?.ip === sel.ip) badge = `<span class="fluent-badge best">Best</span>`;
-  else if (sel.isCurrent) badge = `<span class="fluent-badge current">Current</span>`;
+  else if (sel.isCurrent) badge = `<span class="fluent-badge current">System</span>`;
 
   const validLive = isLive ? state.liveSamples.filter((s) => !s.error && s.ttfbMs > 0) : [];
   const displayMs = validLive.length > 0 ? validLive[validLive.length - 1].ttfbMs : sel.originTtfbMs;
@@ -1243,8 +1243,8 @@ function renderInspector() {
     const diff = displayMs - current.originTtfbMs;
     heroSubHtml =
       diff <= -5
-        ? `<span class="good">${fmtDelta(diff)} vs current</span>`
-        : `<span>${fmtDelta(diff)} vs current</span>`;
+        ? `<span class="good">${fmtDelta(diff)} vs System DNS</span>`
+        : `<span>${fmtDelta(diff)} vs System DNS</span>`;
   } else if (baseMs > 0) {
     heroSubHtml = `<span>${fmtDelta(displayMs - baseMs)} over AWS Tokyo</span>`;
   }

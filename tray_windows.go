@@ -427,7 +427,7 @@ func (t *windowsTray) showContextMenu() {
 			} else if pop.IP == snap.BestIP {
 				tags = append(tags, "Best")
 			} else if pop.IsCurrent {
-				tags = append(tags, "Current")
+				tags = append(tags, "System")
 			}
 			locPart := ""
 			if pop.Location != "" {

@@ -44,7 +44,7 @@ struct ContentView: View {
                         } else if store.bestResult?.ip == row.ip {
                             rowBadge("Best", color: windAccentColor)
                         } else if row.isCurrent {
-                            rowBadge("Current", color: .blue)
+                            rowBadge("System", color: .blue)
                         }
                     }
                 }
@@ -426,13 +426,13 @@ struct ContentView: View {
                     Text(String(format: "%.0f ms faster", gain))
                         .fontWeight(.semibold)
                         .foregroundStyle(windAccentColor)
-                    Text(String(format: "than current (%.0f ms)", cur.originTtfbMs))
+                    Text(String(format: "than System DNS (%.0f ms)", cur.originTtfbMs))
                         .foregroundStyle(.secondary)
                 }
             } else {
                 let over = (store.baseline?.ttfbMs ?? 0) > 0 ? cur.originTtfbMs - (store.baseline?.ttfbMs ?? 0) : 0
                 HStack(spacing: 4) {
-                    Text("Current route")
+                    Text("System DNS")
                         .foregroundStyle(.secondary)
                     Text(String(format: "%.0f ms", cur.originTtfbMs))
                         .fontWeight(.semibold)

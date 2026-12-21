@@ -298,7 +298,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         } else if store.bestResult?.ip == pop.ip {
             "  Best"
         } else if pop.isCurrent {
-            "  Current"
+            "  System"
         } else {
             nil
         }
@@ -450,11 +450,11 @@ private struct MenuBarHeaderView: View {
             } else if let best = store.bestResult, let cur = store.currentResult, cur.error == nil {
                 let gain = cur.originTtfbMs - best.originTtfbMs
                 if best.ip != cur.ip && gain >= 8 {
-                    Text(String(format: "%@ is %.0f ms faster than current", best.ip, gain))
+                    Text(String(format: "%@ is %.0f ms faster than System DNS", best.ip, gain))
                         .font(.system(size: 11.5))
                         .foregroundStyle(windAccentColor)
                 } else {
-                    Text(String(format: "Current route (%.0f ms) is already optimal", cur.originTtfbMs))
+                    Text(String(format: "System DNS (%.0f ms) is already optimal", cur.originTtfbMs))
                         .font(.system(size: 11.5))
                         .foregroundStyle(windAccentColor)
                 }

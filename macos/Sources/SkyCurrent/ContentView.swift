@@ -9,8 +9,10 @@ struct ContentView: View {
     var body: some View {
         SplitInspectorContainer(
             isInspectorPresented: $store.isInspectorPresented,
-            isInspectorTrackActive: $store.isInspectorTrackActive,
+            isCenterToolbarVisible: $store.isCenterToolbarVisible,
             isInspectorToolbarVisible: $store.isInspectorToolbarVisible,
+            centerToolbarOpacity: $store.centerToolbarOpacity,
+            inspectorToolbarOpacity: $store.inspectorToolbarOpacity,
             minInspectorWidth: 330,
             idealInspectorWidth: 356,
             maxInspectorWidth: 420
@@ -153,39 +155,41 @@ struct ContentView: View {
                 .fixedSize()
             }
 
-            ToolbarItemGroup(placement: .primaryAction) {
-                Button {
-                    store.customIPError = nil
-                    store.showCustomIPSheet = true
-                } label: {
-                    Label("Test IP", systemImage: "plus")
-                }
-                .help("Test a custom Akamai edge IP (⇧⌘I)")
-
-                Button {
-                    store.startScan()
-                } label: {
-                    if store.isScanning {
-                        ProgressView()
-                            .controlSize(.small)
-                            .frame(width: 16, height: 16)
-                    } else {
-                        Label("Scan PoPs", systemImage: "arrow.trianglehead.2.clockwise.rotate.90")
+            if store.isCenterToolbarVisible {
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button {
+                        store.customIPError = nil
+                        store.showCustomIPSheet = true
+                    } label: {
+                        Label("Test IP", systemImage: "plus")
                     }
+                    .opacity(store.centerToolbarOpacity)
+                    .help("Test a custom Akamai edge IP (⇧⌘I)")
+
+                    Button {
+                        store.startScan()
+                    } label: {
+                        if store.isScanning {
+                            ProgressView()
+                                .controlSize(.small)
+                                .frame(width: 16, height: 16)
+                        } else {
+                            Label("Scan PoPs", systemImage: "arrow.trianglehead.2.clockwise.rotate.90")
+                        }
+                    }
+                    .opacity(store.centerToolbarOpacity)
+                    .disabled(store.isScanning)
+                    .help("Scan Akamai PoPs (⌘R)")
                 }
-                .disabled(store.isScanning)
-                .help("Scan Akamai PoPs (⌘R)")
             }
 
-            // Keeps [Sidebar] pinned to the right edge while [+ | Scan] glides with the divider
-            if store.isInspectorTrackActive {
-                ToolbarSpacer(.flexible)
-            }
-
-            // Built-in NSToolbar button well for the inspector (revealed once pane is wide enough)
+            // Built-in NSToolbar button well for the inspector (only present when inspector is open)
             if store.isInspectorToolbarVisible {
+                ToolbarSpacer(.flexible)
+
                 ToolbarItemGroup(placement: .primaryAction) {
                     inspectorToolbarButtons
+                        .opacity(store.inspectorToolbarOpacity)
                 }
             }
 

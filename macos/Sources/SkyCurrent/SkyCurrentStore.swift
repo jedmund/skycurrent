@@ -18,8 +18,10 @@ final class SkyCurrentStore {
     var userPickedIP = false
     var filterMode: FilterMode = .all
     var isInspectorPresented = false
-    var isInspectorTrackActive = false
+    var isCenterToolbarVisible = true
     var isInspectorToolbarVisible = false
+    var centerToolbarOpacity: Double = 1.0
+    var inspectorToolbarOpacity: Double = 0.0
     var sortOrder: [KeyPathComparator<ProbeResult>] = [
         KeyPathComparator(\ProbeResult.sortOriginKey, order: .forward)
     ]

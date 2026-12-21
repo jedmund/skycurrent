@@ -3,15 +3,16 @@ import SwiftUI
 
 /// Hosts a main SwiftUI pane alongside a true full-height AppKit `NSSplitViewItem` inspector.
 ///
-/// Keeps `.inspectorTrackingSeparator` and the trailing flexible spacer active across the
-/// full expand/collapse animation so `[+ | Scan]` glides smoothly in lockstep with the
-/// split divider while `[Sidebar]` stays anchored at the far right edge, and reveals the
-/// inspector's `[Live | Retest | …]` button well mid-slide once the pane is wide enough
-/// to avoid `NSToolbar`'s `>>` overflow chevron.
+/// Instead of letting `NSToolbar` step `[+ | Scan]` horizontally at discrete layout ticks during
+/// the split animation, this quickly fades `[+ | Scan]` (and inspector actions) out before the
+/// slide, animates the split pane smoothly while `[Sidebar]` stays anchored at the far right edge,
+/// positions `.inspectorTrackingSeparator` at the destination, and fades the toolbar items back in.
 struct SplitInspectorContainer<Main: View, Inspector: View>: NSViewControllerRepresentable {
     @Binding var isInspectorPresented: Bool
-    @Binding var isInspectorTrackActive: Bool
+    @Binding var isCenterToolbarVisible: Bool
     @Binding var isInspectorToolbarVisible: Bool
+    @Binding var centerToolbarOpacity: Double
+    @Binding var inspectorToolbarOpacity: Double
     let minInspectorWidth: CGFloat
     let idealInspectorWidth: CGFloat
     let maxInspectorWidth: CGFloat
@@ -31,22 +32,29 @@ struct SplitInspectorContainer<Main: View, Inspector: View>: NSViewControllerRep
                     if self.isInspectorPresented == collapsed {
                         self.isInspectorPresented = !collapsed
                     }
-                    self.isInspectorTrackActive = !collapsed
+                    self.isCenterToolbarVisible = true
+                    self.centerToolbarOpacity = 1.0
                     self.isInspectorToolbarVisible = !collapsed
+                    self.inspectorToolbarOpacity = collapsed ? 0.0 : 1.0
                 }
             },
-            onTrackActiveChanged: { active in
+            onSetToolbarState: { centerVisible, inspectorVisible, centerAlpha, inspectorAlpha, animated in
                 DispatchQueue.main.async {
-                    if self.isInspectorTrackActive != active {
-                        self.isInspectorTrackActive = active
-                    }
-                }
-            },
-            onToolbarVisibilityChanged: { visible in
-                DispatchQueue.main.async {
-                    if self.isInspectorToolbarVisible != visible {
-                        withAnimation(.easeOut(duration: 0.14)) {
-                            self.isInspectorToolbarVisible = visible
+                    if animated {
+                        withAnimation(.easeOut(duration: centerAlpha > 0 ? 0.12 : 0.06)) {
+                            self.isCenterToolbarVisible = centerVisible
+                            self.isInspectorToolbarVisible = inspectorVisible
+                            self.centerToolbarOpacity = centerAlpha
+                            self.inspectorToolbarOpacity = inspectorAlpha
+                        }
+                    } else {
+                        var tx = Transaction()
+                        tx.disablesAnimations = true
+                        withTransaction(tx) {
+                            self.isCenterToolbarVisible = centerVisible
+                            self.isInspectorToolbarVisible = inspectorVisible
+                            self.centerToolbarOpacity = centerAlpha
+                            self.inspectorToolbarOpacity = inspectorAlpha
                         }
                     }
                 }
@@ -70,13 +78,12 @@ final class SplitHostController<Main: View, Inspector: View>: NSSplitViewControl
     private let inspectorItem: NSSplitViewItem
     private let idealInspectorWidth: CGFloat
     private let onCollapseChanged: (Bool) -> Void
-    private let onTrackActiveChanged: (Bool) -> Void
-    private let onToolbarVisibilityChanged: (Bool) -> Void
+    private let onSetToolbarState: (Bool, Bool, Double, Double, Bool) -> Void
 
     private var didInitialLayout = false
     private var lastAppliedPresented: Bool
     private var isAnimatingToggle = false
-    private var revealWorkItem: DispatchWorkItem?
+    private var pendingWorkItems: [DispatchWorkItem] = []
 
     init(
         mainRoot: Main,
@@ -86,15 +93,13 @@ final class SplitHostController<Main: View, Inspector: View>: NSSplitViewControl
         idealInspectorWidth: CGFloat,
         maxInspectorWidth: CGFloat,
         onCollapseChanged: @escaping (Bool) -> Void,
-        onTrackActiveChanged: @escaping (Bool) -> Void,
-        onToolbarVisibilityChanged: @escaping (Bool) -> Void
+        onSetToolbarState: @escaping (Bool, Bool, Double, Double, Bool) -> Void
     ) {
         self.mainHosting = NSHostingController(rootView: mainRoot)
         self.inspectorHosting = NSHostingController(rootView: inspectorRoot)
         self.idealInspectorWidth = idealInspectorWidth
         self.onCollapseChanged = onCollapseChanged
-        self.onTrackActiveChanged = onTrackActiveChanged
-        self.onToolbarVisibilityChanged = onToolbarVisibilityChanged
+        self.onSetToolbarState = onSetToolbarState
         self.lastAppliedPresented = initiallyPresented
 
         self.mainItem = NSSplitViewItem(viewController: mainHosting)
@@ -142,6 +147,19 @@ final class SplitHostController<Main: View, Inspector: View>: NSSplitViewControl
         }
     }
 
+    private func cancelPendingWork() {
+        for item in pendingWorkItems {
+            item.cancel()
+        }
+        pendingWorkItems.removeAll()
+    }
+
+    private func schedule(after delay: TimeInterval, _ block: @escaping () -> Void) {
+        let item = DispatchWorkItem(block: block)
+        pendingWorkItems.append(item)
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
+    }
+
     func update(mainRoot: Main, inspectorRoot: Inspector, isPresented: Bool) {
         mainHosting.rootView = mainRoot
         inspectorHosting.rootView = inspectorRoot
@@ -153,57 +171,53 @@ final class SplitHostController<Main: View, Inspector: View>: NSSplitViewControl
 
         if isPresented != lastAppliedPresented {
             lastAppliedPresented = isPresented
-            revealWorkItem?.cancel()
-            revealWorkItem = nil
+            cancelPendingWork()
 
             let shouldCollapse = !isPresented
             if inspectorItem.isCollapsed != shouldCollapse {
                 isAnimatingToggle = true
-                let duration: TimeInterval = 0.24
 
-                if shouldCollapse {
-                    // Hide inspector actions immediately, but keep .inspectorTrackingSeparator
-                    // + flexible spacer alive during collapse so [+ | Scan] glides smoothly right
-                    onToolbarVisibilityChanged(false)
-                    ensureInspectorTrackingSeparatorPositioned()
-                } else {
-                    // Engage tracking separator + flexible spacer BEFORE the expand animation starts
-                    // so [+ | Scan] glides smoothly leftward with the split divider from frame 0
-                    onTrackActiveChanged(true)
-                    ensureInspectorTrackingSeparatorPositioned()
+                // Step 1: Quickly fade moving toolbar items out (60ms) before the split slides
+                onSetToolbarState(true, shouldCollapse, 0.0, 0.0, true)
 
-                    // Reveal [Live | Retest | …] midway through the slide once the pane is >190pt wide
-                    // so NSToolbar never overflows to >> and the icons arrive smoothly with the pane
-                    let work = DispatchWorkItem { [weak self] in
-                        guard let self, self.lastAppliedPresented else { return }
-                        self.onToolbarVisibilityChanged(true)
+                schedule(after: 0.055) { [weak self] in
+                    guard let self, self.lastAppliedPresented == isPresented else { return }
+
+                    // Step 2: Remove moving items & separator during the slide so NSToolbar never stutters
+                    self.removeInspectorTrackingSeparator()
+                    self.onSetToolbarState(false, false, 0.0, 0.0, false)
+
+                    NSAnimationContext.runAnimationGroup({ ctx in
+                        ctx.duration = 0.20
+                        ctx.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                        ctx.allowsImplicitAnimation = true
+                        self.inspectorItem.animator().isCollapsed = shouldCollapse
+                    }, completionHandler: { [weak self] in
                         DispatchQueue.main.async {
-                            self.ensureInspectorTrackingSeparatorPositioned()
-                        }
-                    }
-                    revealWorkItem = work
-                    DispatchQueue.main.asyncAfter(deadline: .now() + duration * 0.55, execute: work)
-                }
+                            guard let self, self.lastAppliedPresented == isPresented else { return }
+                            self.isAnimatingToggle = false
 
-                NSAnimationContext.runAnimationGroup({ ctx in
-                    ctx.duration = duration
-                    ctx.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-                    ctx.allowsImplicitAnimation = true
-                    inspectorItem.animator().isCollapsed = shouldCollapse
-                }, completionHandler: { [weak self] in
-                    DispatchQueue.main.async {
-                        guard let self else { return }
-                        self.isAnimatingToggle = false
-                        if shouldCollapse && !self.lastAppliedPresented {
-                            // Now that divider 0 is flush at the trailing edge, clean up separator & spacer
-                            self.removeInspectorTrackingSeparator()
-                            self.onTrackActiveChanged(false)
-                        } else if !shouldCollapse && self.lastAppliedPresented {
-                            self.onToolbarVisibilityChanged(true)
-                            self.ensureInspectorTrackingSeparatorPositioned()
+                            if shouldCollapse {
+                                // Step 3 (Closed): Insert [+ | Scan] at final right-edge destination at 0 alpha, then fade in
+                                self.removeInspectorTrackingSeparator()
+                                self.onSetToolbarState(true, false, 0.0, 0.0, false)
+                                self.schedule(after: 0.015) { [weak self] in
+                                    guard let self, !self.lastAppliedPresented else { return }
+                                    self.onSetToolbarState(true, false, 1.0, 0.0, true)
+                                }
+                            } else {
+                                // Step 3 (Open): Insert [+ | Scan] & [Live | Retest | …] at 0 alpha,
+                                // position .inspectorTrackingSeparator cleanly between them, then fade in
+                                self.onSetToolbarState(true, true, 0.0, 0.0, false)
+                                self.schedule(after: 0.02) { [weak self] in
+                                    guard let self, self.lastAppliedPresented else { return }
+                                    self.ensureInspectorTrackingSeparatorPositioned()
+                                    self.onSetToolbarState(true, true, 1.0, 1.0, true)
+                                }
+                            }
                         }
-                    }
-                })
+                    })
+                }
             }
         }
     }

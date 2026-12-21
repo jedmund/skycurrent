@@ -1,37 +1,46 @@
 # SkyCurrent
 
-A native macOS & Windows utility for discovering and benchmarking **Akamai edge PoPs** in front of **Granblue Fantasy** (`game.granbluefantasy.jp` → AWS Japan `ap-northeast-1`).
+Desktop tool for finding faster Akamai edge nodes for Granblue Fantasy (`game.granbluefantasy.jp`).
 
-## Architecture
-- **macOS (`macos/`):** 100% native **Swift 6 + SwiftUI + macOS Liquid Glass** app using Apple's `Network.framework` (`NWConnection` + `EstablishmentReport`), `Swift Charts`, `NSWorkspace` (real browser app icons, default-profile launch, active route tracking), AppKit `NSSplitViewController` full-height inspector (starts closed), native `Table`, `.toolbar`, `.safeAreaBar`, and Settings (`⌘,`).
-- **Windows (root Go + Wails v2):** Windows 11 **Mica + Fluent 2** WebView2 `.exe` with full feature parity — collapsible right inspector (starts closed), Settings dialog (`Ctrl+,`) for Default Browser & active route tracking, direct-launch browser flyout, real extracted `.exe` icons, Live Monitor, and UAC-elevated hosts pinning.
+Granblue's game domain sits behind Akamai in front of AWS Japan (`ap-northeast-1`). A normal `ping` only measures your hop to the nearest Akamai edge, not the trip from that edge back to Tokyo. Different DNS resolvers return different Akamai PoPs, and some have much better routing to AWS Japan than others.
 
-## What it does
-- **Measures your AWS Tokyo baseline** (`dynamodb.ap-northeast-1.amazonaws.com`) so you know your physical RTT floor to Japan.
-- **Discovers Akamai edge IPs** across System DNS, 10 public DNS resolvers (Cloudflare, Google DNS, Quad9, OpenDNS, Level3, AdGuard, ControlD, Quad101, CleanBrowsing, Verisign), and regional Google DoH ECS queries—plus custom IPs.
-- **Benchmarks true origin TTFB** over a warm persistent TLS connection to uncached `/r?t=...`, separating **Edge Ping** (TCP handshake to Akamai) from **Origin TTFB** to AWS Japan.
-- **Live Monitor (`⌘L`):** Streams warm origin pings every `1.5s` into a real-time sparkline.
-- **Safe PoP switching:**
-  - **Launch Browser:** Launches your default Chromium browser profile (Vivaldi, Google Chrome, SRWare Iron, Microsoft Edge, Brave, Chromium) with `--host-resolver-rules` (prompts to cleanly restart the browser if already running so your login and tabs stay intact).
-  - **Copy Flag:** Copies `--host-resolver-rules="MAP game.granbluefantasy.jp <IP>"`.
-  - **Pin / Unpin Hosts:** Temporarily pins the selected IP in `/etc/hosts` (macOS) or `C:\Windows\System32\drivers\etc\hosts` (Windows) and flushes the OS DNS cache.
+SkyCurrent queries your system DNS and a set of public resolvers to collect Akamai edge IPs, benchmarks each one over a warm TLS connection against an uncached origin path, and compares them against your direct latency to AWS Tokyo (`dynamodb.ap-northeast-1.amazonaws.com`).
+
+## Usage
+
+Pick any tested IP from the table and open the inspector (`⌃⌘I` on macOS, `Ctrl+I` on Windows) to:
+
+- **Launch a browser routed to that IP** using `--host-resolver-rules="MAP game.granbluefantasy.jp <IP>"`. Supports Vivaldi, Chrome, SRWare Iron, Edge, Brave, and Chromium using your normal profile (prompts to restart the browser if it's already open). Chromium will show an "unsupported command-line flag" banner at the top; that's normal and can be dismissed.
+- **Monitor a PoP live** (`⌘L` / `Ctrl+L`) with warm requests every 1.5s, or retest it 5 times.
+- **Copy the launch flag** or **pin the IP in your hosts file** temporarily. Akamai rotates edge IPs over time, so unpin when you're done or if a route degrades.
+
+You can set your default browser in Settings (`⌘,` on macOS, `Ctrl+,` on Windows).
+
+## Project layout
+
+- `macos/` — Native Swift/SwiftUI app for macOS 26+ using `Network.framework` and Swift Charts.
+- Root Go code + `frontend/` — Windows app built with Go and Wails v2 (WebView2, Windows 11 Mica with opaque fallback on Windows 10).
 
 ## Building
 
-### macOS (Native SwiftUI Liquid Glass `.app`)
+### macOS
+
 Requires macOS 26+ and Xcode 26+:
 
 ```bash
 ./scripts/build-macos.sh
-# Output: build/bin/SkyCurrent.app
+# outputs build/bin/SkyCurrent.app
 
 cd macos && swift test
 ```
 
-### Windows (`.exe`)
+### Windows
+
 Requires Go, Node.js, and Wails v2:
 
 ```bash
 wails build -platform windows/amd64
-# Output: build/bin/SkyCurrent.exe
+# outputs build/bin/SkyCurrent.exe
+
+go test ./...
 ```

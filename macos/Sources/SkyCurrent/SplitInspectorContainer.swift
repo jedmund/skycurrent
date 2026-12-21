@@ -120,7 +120,11 @@ final class SplitHostController<Main: View, Inspector: View>: NSSplitViewControl
                 splitView.setPosition(splitView.bounds.width - idealInspectorWidth, ofDividerAt: 0)
             }
         }
-        ensureInspectorTrackingSeparatorPositioned()
+        if lastAppliedPresented {
+            ensureInspectorTrackingSeparatorPositioned()
+        } else {
+            removeInspectorTrackingSeparator()
+        }
     }
 
     func update(mainRoot: Main, inspectorRoot: Inspector, isPresented: Bool) {
@@ -138,8 +142,10 @@ final class SplitHostController<Main: View, Inspector: View>: NSSplitViewControl
             if inspectorItem.isCollapsed != shouldCollapse {
                 isAnimatingToggle = true
                 if shouldCollapse {
-                    // Hide inspector toolbar items before collapsing so NSToolbar never overflows to >>
+                    // Hide inspector toolbar items & remove tracking separator before collapsing
+                    // so NSToolbar never overflows to >> or leaves empty trailing space
                     onToolbarVisibilityChanged(false)
+                    removeInspectorTrackingSeparator()
                 }
 
                 NSAnimationContext.runAnimationGroup({ ctx in
@@ -169,7 +175,19 @@ final class SplitHostController<Main: View, Inspector: View>: NSSplitViewControl
         let collapsed = inspectorItem.isCollapsed
         if collapsed == lastAppliedPresented {
             lastAppliedPresented = !collapsed
+            if collapsed {
+                removeInspectorTrackingSeparator()
+            } else {
+                ensureInspectorTrackingSeparatorPositioned()
+            }
             onCollapseChanged(collapsed)
+        }
+    }
+
+    private func removeInspectorTrackingSeparator() {
+        guard let toolbar = view.window?.toolbar else { return }
+        if let idx = toolbar.items.firstIndex(where: { $0.itemIdentifier == .inspectorTrackingSeparator }) {
+            toolbar.removeItem(at: idx)
         }
     }
 

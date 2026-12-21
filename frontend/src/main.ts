@@ -121,6 +121,7 @@ const ICONS = {
   x: `<svg class="ico" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
   warn: `<svg class="ico" viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
   trash: `<svg class="ico" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>`,
+  reset: `<svg class="ico" viewBox="0 0 24 24"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>`,
 };
 
 const state: AppState = {
@@ -341,37 +342,60 @@ function activeBrowsersForIP(ip: string): main.BrowserInfo[] {
     .map((r) => r.browser);
 }
 
-function buildDnsTakeaway(sel: main.ProbeResult): string {
-  const cleanSources = (sel.sources ?? []).filter((s) => !s.startsWith('DoH ') && s !== 'Hosts Pin');
-  if (sel.isCurrent) {
-    return `<strong>Active system route.</strong> Windows currently resolves <code>game.granbluefantasy.jp</code> to this edge.`;
+function renderDetailsCard(sel: main.ProbeResult): string {
+  const rows: { label: string; value: string; mono?: boolean }[] = [];
+
+  if (sel.location) {
+    rows.push({ label: 'Location', value: sel.location });
   }
 
-  const dohMatches = cleanSources.filter((s) => RESOLVER_IPS[s]?.dohFriendly);
-  if (dohMatches.length > 0) {
-    const formatted = dohMatches
-      .slice(0, 2)
-      .map((name) => `<strong>${escapeHtml(name)}</strong> (<code>${RESOLVER_IPS[name].addr}</code>)`)
-      .join(' or ');
-    return `Returned by ${formatted}. Switch browser Secure DNS to route here automatically without editing hosts.`;
+  rows.push({ label: 'Subnet', value: `${subnetPrefix(sel.ip)}.0/24`, mono: true });
+
+  const dnsSources = (sel.sources ?? []).filter(
+    (s) => s !== 'Hosts Pin' && s !== 'Active Browser' && s !== 'Custom'
+  );
+  let dnsValue = '—';
+  if (dnsSources.length > 0) {
+    const formatted = dnsSources.slice(0, 3).map((name) => {
+      const addr = RESOLVER_IPS[name]?.addr;
+      return addr ? `${name} (${addr})` : name;
+    });
+    const extra = dnsSources.length > 3 ? ` +${dnsSources.length - 3}` : '';
+    dnsValue = formatted.join(', ') + extra;
+  } else if ((sel.sources ?? []).includes('Active Browser')) {
+    dnsValue = 'Not in current DNS';
+  } else if ((sel.sources ?? []).includes('Custom')) {
+    dnsValue = 'Custom';
+  }
+  rows.push({ label: 'DNS', value: dnsValue });
+
+  const activeTags: string[] = [];
+  if (sel.isCurrent) activeTags.push('System DNS');
+  if (state.env?.pinnedIp === sel.ip) activeTags.push('Hosts Pin');
+  const activeNames = activeBrowsersForIP(sel.ip).map((b) => b.name);
+  if (activeNames.length > 0) activeTags.push(activeNames.join(', '));
+  if (activeTags.length > 0) {
+    rows.push({ label: 'Active via', value: activeTags.join(' · ') });
   }
 
-  const named = cleanSources.filter((s) => RESOLVER_IPS[s]);
-  if (named.length > 0) {
-    const formatted = named
-      .slice(0, 2)
-      .map((name) => `<strong>${escapeHtml(name)}</strong> (<code>${RESOLVER_IPS[name].addr}</code>)`)
-      .join(' & ');
-    return `Returned by ${formatted}. Launch your browser below, or set Windows DNS to use it system-wide.`;
+  if (sel.tlsMs > 0) {
+    rows.push({ label: 'TLS', value: `${sel.tlsMs.toFixed(1)} ms`, mono: true });
   }
 
-  if (cleanSources.includes('Active Browser')) {
-    return `Routed in an open browser, though not currently returned by your DNS resolvers. Akamai rotates edge nodes over time, so compare its latency against the fastest PoPs.`;
-  }
-  if (cleanSources.includes('Custom')) {
-    return `Custom Akamai edge IP. Akamai rotates edge nodes periodically, so re-check before long sessions.`;
-  }
-  return `Discovered via regional Akamai DNS. Launch your browser below or pin temporarily to hosts.`;
+  return `
+    <div class="details-card">
+      ${rows
+        .map(
+          (r) => `
+          <div class="detail-row">
+            <span class="detail-label">${escapeHtml(r.label)}</span>
+            <span class="detail-value ${r.mono ? 'mono' : ''}">${escapeHtml(r.value)}</span>
+          </div>
+        `
+        )
+        .join('')}
+    </div>
+  `;
 }
 
 function renderStaticChart(samples: number[], baselineMs: number, isFast: boolean): string {
@@ -1254,36 +1278,31 @@ function renderInspector() {
     activeHere.length > 0
       ? `
         <div class="active-route-banner">
-          ${activeHere
-            .map((b) => {
-              const icon = getBrowserIconUrl(b);
-              return `
-                <div class="active-route-row">
-                  ${icon ? `<img src="${escapeHtml(icon)}" alt="" />` : ''}
-                  <span><strong>${escapeHtml(b.name)}</strong> routed here</span>
-                  <button
-                    class="inline-reset-btn"
-                    data-reset-browser="${escapeHtml(b.id)}"
-                    type="button"
-                    title="Relaunch ${escapeHtml(b.name)} with normal DNS (no PoP override)"
-                  >Reset</button>
-                </div>
-              `;
-            })
-            .join('')}
+          <div class="active-route-row">
+            ${activeHere
+              .map((b) => {
+                const icon = getBrowserIconUrl(b);
+                return icon ? `<img src="${escapeHtml(icon)}" alt="" />` : '';
+              })
+              .join('')}
+            <span><strong>${escapeHtml(activeHere.map((b) => b.name).join(', '))}</strong> routed here</span>
+          </div>
         </div>
       `
       : '';
 
   const defaultIconUrl = defaultBrowser ? getBrowserIconUrl(defaultBrowser) : '';
-  const hasMultipleBrowsers = browsers.length > 1;
+  const otherBrowsers = defaultBrowser
+    ? browsers.filter((b) => b.id !== defaultBrowser.id)
+    : browsers;
+  const showLaunchMenu = otherBrowsers.length > 0 || state.activeRoutes.length > 0;
 
   const launchFooterHtml = defaultBrowser
     ? `
       <div class="inspector-footer">
         <div class="split-launch" id="split-launch-wrap">
           <button
-            class="launch-main-btn ${hasMultipleBrowsers ? '' : 'solo'}"
+            class="launch-main-btn ${showLaunchMenu ? '' : 'solo'}"
             id="launch-browser-btn"
             type="button"
             title="Launch ${escapeHtml(defaultBrowser.name)} using your default profile routed to ${escapeHtml(sel.ip)}"
@@ -1296,32 +1315,40 @@ function renderInspector() {
             <span>Launch in ${escapeHtml(defaultBrowser.name)}</span>
           </button>
           ${
-            hasMultipleBrowsers
+            showLaunchMenu
               ? `
                 <button
                   class="launch-drop-btn"
                   id="launch-drop-btn"
                   type="button"
-                  title="Open in another browser"
+                  title="Other browsers and overrides"
                   aria-haspopup="menu"
                   aria-expanded="${state.launchMenuOpen ? 'true' : 'false'}"
                 >
                   ${ICONS.chevronDown}
                 </button>
                 <div class="fluent-flyout from-bottom-right ${state.launchMenuOpen ? 'open' : ''}" id="launch-flyout" role="menu">
-                  <div class="flyout-header">Open directly in…</div>
-                  ${browsers
+                  ${otherBrowsers
                     .map((b) => {
                       const icon = getBrowserIconUrl(b);
-                      const isDef = b.id === defaultBrowser.id;
                       return `
                         <button class="flyout-item" data-launch-browser="${escapeHtml(b.id)}" type="button" role="menuitem">
                           ${icon ? `<img class="browser-icon-16" src="${escapeHtml(icon)}" alt="" />` : ICONS.launch}
-                          <span>${escapeHtml(b.name)}</span>
-                          ${isDef ? '<span class="flyout-tag">Default</span>' : ''}
+                          <span>Open in ${escapeHtml(b.name)}</span>
                         </button>
                       `;
                     })
+                    .join('')}
+                  ${otherBrowsers.length > 0 && state.activeRoutes.length > 0 ? '<div class="flyout-sep"></div>' : ''}
+                  ${state.activeRoutes
+                    .map(
+                      (r) => `
+                        <button class="flyout-item danger" data-reset-browser="${escapeHtml(r.browser.id)}" type="button" role="menuitem">
+                          ${ICONS.reset}
+                          <span>Reset ${escapeHtml(r.browser.name)} Override</span>
+                        </button>
+                      `
+                    )
                     .join('')}
                   <div class="flyout-sep"></div>
                   <button class="flyout-item" id="flyout-open-settings" type="button" role="menuitem">
@@ -1437,7 +1464,7 @@ function renderInspector() {
 
       <div class="section-card">${chartHtml}</div>
 
-      <div class="dns-tip">${buildDnsTakeaway(sel)}</div>
+      ${renderDetailsCard(sel)}
     </div>
 
     ${launchFooterHtml}
@@ -1485,6 +1512,8 @@ function renderInspector() {
   pane.querySelectorAll<HTMLButtonElement>('[data-reset-browser]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const id = btn.dataset.resetBrowser;
+      state.launchMenuOpen = false;
+      document.getElementById('launch-flyout')?.classList.remove('open');
       if (id) void handleClearBrowserOverride(id);
     });
   });

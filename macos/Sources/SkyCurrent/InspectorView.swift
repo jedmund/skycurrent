@@ -77,8 +77,8 @@ struct InspectorView: View {
                     // Native Swift Charts: Warm Samples or Live Monitor Sparkline
                     samplesChartCard(sel: sel, isLive: isLive, baseMs: baseMs, isFast: isFast)
 
-                    // Plain-English DNS Takeaway
-                    dnsTakeawayCard(for: sel)
+                    // Structured Edge Metadata
+                    detailsCard(for: sel)
 
                     // Show route health alert if this IP is degraded or unreachable
                     if let alert = store.routeAlert, alert.ip == sel.ip {
@@ -361,47 +361,79 @@ struct InspectorView: View {
         .background(Color.primary.opacity(colorScheme == .dark ? 0.05 : 0.035), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
-    private func dnsTakeawayCard(for sel: ProbeResult) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(dnsTakeawayAttributed(for: sel))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+    private func detailsCard(for sel: ProbeResult) -> some View {
+        let rows = detailRows(for: sel)
+        return VStack(spacing: 7) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { idx, row in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(row.label)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 8)
+                    Text(row.value)
+                        .font(row.monospaced ? .system(.caption, design: .monospaced) : .caption)
+                        .foregroundStyle(.primary)
+                        .multilineTextAlignment(.trailing)
+                        .lineLimit(2)
+                        .textSelection(.enabled)
+                }
+                if idx < rows.count - 1 {
+                    Divider().opacity(0.4)
+                }
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(11)
         .background(Color.primary.opacity(colorScheme == .dark ? 0.05 : 0.035), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
-    private func dnsTakeawayAttributed(for sel: ProbeResult) -> AttributedString {
-        let clean = sel.sources.filter { !$0.hasPrefix("DoH ") && $0 != "Hosts Pin" }
-        let raw: String
-        if sel.isCurrent {
-            raw = "**Active system route.** Your Mac currently resolves `\(SkyCurrentConfig.targetHost)` to this edge."
-        } else {
-            let doh = clean.filter { ResolverCatalog.metadata[$0]?.dohFriendly == true }
-            if !doh.isEmpty {
-                let names = doh.prefix(2).compactMap { name -> String? in
-                    guard let meta = ResolverCatalog.metadata[name] else { return nil }
-                    return "**\(name)** (`\(meta.address)`)"
-                }.joined(separator: " or ")
-                raw = "Returned by \(names). Switch browser Secure DNS to route here automatically without pinning hosts."
-            } else {
-                let named = clean.filter { ResolverCatalog.metadata[$0] != nil }
-                if !named.isEmpty {
-                    let names = named.prefix(2).compactMap { name -> String? in
-                        guard let meta = ResolverCatalog.metadata[name] else { return nil }
-                        return "**\(name)** (`\(meta.address)`)"
-                    }.joined(separator: " & ")
-                    raw = "Returned by \(names). Launch your browser below or set OS DNS to use it system-wide."
-                } else if clean.contains("Active Browser") {
-                    raw = "Routed in an open browser, though not currently returned by your DNS resolvers. Akamai rotates edge nodes over time, so compare its latency against the fastest PoPs."
-                } else {
-                    raw = "Discovered via regional Akamai DNS. Launch your browser below or pin temporarily to `/etc/hosts`."
-                }
-            }
+    private func detailRows(for sel: ProbeResult) -> [(label: String, value: String, monospaced: Bool)] {
+        var rows: [(String, String, Bool)] = []
+
+        if !sel.location.isEmpty {
+            rows.append(("Location", sel.location, false))
         }
-        return (try? AttributedString(markdown: raw)) ?? AttributedString(raw)
+
+        rows.append(("Subnet", "\(sel.subnetPrefix).0/24", true))
+
+        let dnsSources = sel.sources.filter { $0 != "Hosts Pin" && $0 != "Active Browser" && $0 != "Custom" }
+        let dnsValue: String
+        if !dnsSources.isEmpty {
+            let formatted = dnsSources.prefix(3).map { name -> String in
+                if let addr = ResolverCatalog.metadata[name]?.address {
+                    return "\(name) (\(addr))"
+                }
+                return name
+            }
+            let suffix = dnsSources.count > 3 ? " +\(dnsSources.count - 3)" : ""
+            dnsValue = formatted.joined(separator: ", ") + suffix
+        } else if sel.sources.contains("Active Browser") {
+            dnsValue = "Not in current DNS"
+        } else if sel.sources.contains("Custom") {
+            dnsValue = "Custom"
+        } else {
+            dnsValue = "—"
+        }
+        rows.append(("DNS", dnsValue, false))
+
+        var routeTags: [String] = []
+        if sel.isCurrent { routeTags.append("System DNS") }
+        if sel.isPinned {
+            routeTags.append(store.pinnedAgeLabel ?? "Hosts Pin")
+        }
+        let activeNames = store.activeBrowsers(for: sel.ip).map(\.name)
+        if !activeNames.isEmpty {
+            routeTags.append(activeNames.joined(separator: ", "))
+        }
+        if !routeTags.isEmpty {
+            rows.append(("Active via", routeTags.joined(separator: " · "), false))
+        }
+
+        if sel.tlsMs > 0 {
+            rows.append(("TLS", String(format: "%.1f ms", sel.tlsMs), true))
+        }
+
+        return rows
     }
 
     private func routeAlertBanner(_ alert: RouteHealthAlert) -> some View {
@@ -429,28 +461,26 @@ struct InspectorView: View {
     }
 
     private func activeBrowsersCard(_ activeBrowsers: [BrowserApp]) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ForEach(activeBrowsers) { b in
-                HStack(spacing: 8) {
+        HStack(spacing: 8) {
+            HStack(spacing: 4) {
+                ForEach(activeBrowsers) { b in
                     Image(nsImage: b.icon)
                         .resizable()
                         .interpolation(.high)
                         .frame(width: 16, height: 16)
-
-                    Text("\(b.name) routed here")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(.primary)
-
-                    Spacer()
-
-                    Button("Reset") {
-                        store.requestClearBrowserOverride(b)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.mini)
-                    .help("Relaunch \(b.name) without the Akamai PoP override")
                 }
             }
+
+            let names = activeBrowsers.map(\.name).joined(separator: ", ")
+            Text("\(names) routed here")
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.primary)
+
+            Spacer()
+
+            Circle()
+                .fill(windAccentColor)
+                .frame(width: 6, height: 6)
         }
         .padding(.horizontal, 11)
         .padding(.vertical, 9)
@@ -461,6 +491,7 @@ struct InspectorView: View {
     private var browserLaunchControl: some View {
         if let browser = store.defaultBrowser, let ip = store.selectedIP {
             let others = store.alternateBrowsers
+            let activeRoutes = store.sortedActiveRoutes
             GlassEffectContainer(spacing: 8) {
                 HStack(spacing: 6) {
                     Button {
@@ -481,7 +512,7 @@ struct InspectorView: View {
                     .controlSize(.large)
                     .help("Launches your default \(browser.name) profile routed to this edge IP")
 
-                    if !others.isEmpty {
+                    if !others.isEmpty || !activeRoutes.isEmpty {
                         Menu {
                             ForEach(others) { other in
                                 Button {
@@ -491,6 +522,22 @@ struct InspectorView: View {
                                         Text("Open in \(other.name)")
                                     } icon: {
                                         Image(nsImage: other.menuIcon)
+                                    }
+                                }
+                            }
+
+                            if !others.isEmpty && !activeRoutes.isEmpty {
+                                Divider()
+                            }
+
+                            ForEach(activeRoutes) { route in
+                                Button(role: .destructive) {
+                                    store.requestClearBrowserOverride(route.browser)
+                                } label: {
+                                    Label {
+                                        Text("Reset \(route.browser.name) Override")
+                                    } icon: {
+                                        Image(systemName: "arrow.uturn.backward")
                                     }
                                 }
                             }

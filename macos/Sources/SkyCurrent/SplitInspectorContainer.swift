@@ -194,13 +194,16 @@ final class SplitHostController<Main: View, Inspector: View>: NSSplitViewControl
     private func ensureInspectorTrackingSeparatorPositioned() {
         guard let toolbar = view.window?.toolbar else { return }
 
-        let toggleIdx = toolbar.items.firstIndex { item in
-            item.label.localizedCaseInsensitiveContains("Inspector")
-                || (item.toolTip?.localizedCaseInsensitiveContains("Inspector") ?? false)
+        // Place .inspectorTrackingSeparator right after the center pane's [+ | Scan] group,
+        // so [Live | Retest | …] and the right-most [Sidebar] toggle sit on the inspector side of divider 0.
+        let anchorIdx = toolbar.items.lastIndex { item in
+            item.label.localizedCaseInsensitiveContains("Scan")
+                || (item.toolTip?.localizedCaseInsensitiveContains("Scan") ?? false)
+                || item.label.localizedCaseInsensitiveContains("Test IP")
         }
-        guard let toggleIdx else { return }
+        guard let anchorIdx else { return }
 
-        let desiredIdx = toggleIdx + 1
+        let desiredIdx = anchorIdx + 1
         if let existingIdx = toolbar.items.firstIndex(where: { $0.itemIdentifier == .inspectorTrackingSeparator }) {
             if existingIdx != desiredIdx {
                 toolbar.removeItem(at: existingIdx)

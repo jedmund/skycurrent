@@ -176,8 +176,18 @@ struct ContentView: View {
                 .help("Scan Akamai PoPs (⌘R)")
             }
 
+            // Built-in NSToolbar button well for the inspector (positioned right after .inspectorTrackingSeparator)
+            ToolbarSpacer(.flexible)
+                .hidden(!store.isInspectorToolbarVisible)
+
+            ToolbarItemGroup(placement: .primaryAction) {
+                inspectorToolbarButtons
+            }
+            .hidden(!store.isInspectorToolbarVisible)
+
             ToolbarSpacer(.fixed)
 
+            // Always the right-most standalone button so users never move the mouse to toggle the sidebar
             ToolbarItem(placement: .primaryAction) {
                 Button {
                     store.isInspectorPresented.toggle()
@@ -189,15 +199,6 @@ struct ContentView: View {
                 }
                 .help(store.isInspectorPresented ? "Hide Inspector (⌃⌘I)" : "Show Inspector (⌃⌘I)")
             }
-
-            ToolbarSpacer(.fixed)
-                .hidden(!store.isInspectorToolbarVisible)
-
-            // Built-in NSToolbar button well for the inspector (positioned after .inspectorTrackingSeparator)
-            ToolbarItemGroup(placement: .primaryAction) {
-                inspectorToolbarButtons
-            }
-            .hidden(!store.isInspectorToolbarVisible)
         }
         .sheet(isPresented: $store.showCustomIPSheet) {
             customIPSheet

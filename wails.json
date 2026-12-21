@@ -8,5 +8,12 @@
   "frontend:dev:serverUrl": "auto",
   "author": {
     "name": "Justin Edmund"
+  },
+  "info": {
+    "companyName": "Justin Edmund",
+    "productName": "SkyCurrent",
+    "productVersion": "1.0.0.2",
+    "copyright": "Copyright © 2026 Justin Edmund",
+    "comments": "Granblue Fantasy Akamai edge PoP finder"
   }
 }

@@ -1422,6 +1422,12 @@ table.fluent-table {
   color: var(--text-secondary);
 }
 
+.settings-version {
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
 /* Live pulsing indicator */
 .live-dot {
   width: 7px;

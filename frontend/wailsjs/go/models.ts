@@ -75,6 +75,8 @@ export namespace main {
 	
 	export class EnvironmentInfo {
 	    platform: string;
+	    appVersion: string;
+	    appBuild: string;
 	    targetHost: string;
 	    baselineHost: string;
 	    pinnedIp: string;
@@ -91,6 +93,8 @@ export namespace main {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.platform = source["platform"];
+	        this.appVersion = source["appVersion"];
+	        this.appBuild = source["appBuild"];
 	        this.targetHost = source["targetHost"];
 	        this.baselineHost = source["baselineHost"];
 	        this.pinnedIp = source["pinnedIp"];

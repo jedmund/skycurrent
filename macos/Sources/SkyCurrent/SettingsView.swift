@@ -59,10 +59,27 @@ struct SettingsView: View {
                     }
                 }
             }
+
+            Section {
+                HStack {
+                    Text("Version")
+                    Spacer()
+                    Text(versionLabel)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+            }
         }
         .formStyle(.grouped)
         .frame(width: 460)
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var versionLabel: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "1.0.0"
+        let build = info?["CFBundleVersion"] as? String ?? "1"
+        return "\(version) (\(build))"
     }
 
     private var displayModeFooter: String {

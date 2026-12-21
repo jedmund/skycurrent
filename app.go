@@ -13,8 +13,15 @@ import (
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
+var (
+	appVersion = "1.0.0"
+	appBuild   = "dev"
+)
+
 type EnvironmentInfo struct {
 	Platform         string               `json:"platform"`
+	AppVersion       string               `json:"appVersion"`
+	AppBuild         string               `json:"appBuild"`
 	TargetHost       string               `json:"targetHost"`
 	BaselineHost     string               `json:"baselineHost"`
 	PinnedIP         string               `json:"pinnedIp"`
@@ -207,6 +214,8 @@ func (a *App) GetEnvironment() EnvironmentInfo {
 
 	return EnvironmentInfo{
 		Platform:         runtime.GOOS,
+		AppVersion:       appVersion,
+		AppBuild:         appBuild,
 		TargetHost:       TargetHost,
 		BaselineHost:     AWSBaselineHost,
 		PinnedIP:         readPinnedIP(),

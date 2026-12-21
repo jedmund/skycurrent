@@ -1447,6 +1447,8 @@ function renderSettingsDialog() {
       <div class="dialog-section-label">Active Browser Routes</div>
       ${routesHtml}
     </div>
+
+    <div class="settings-version">SkyCurrent ${escapeHtml(state.env?.appVersion || '1.0.0')} (${escapeHtml(state.env?.appBuild || 'dev')})</div>
   `;
 
   body.querySelectorAll<HTMLButtonElement>('[data-default-browser]').forEach((btn) => {

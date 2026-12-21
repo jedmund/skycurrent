@@ -23,6 +23,14 @@ You can set your default browser in Settings (`⌘,` on macOS, `Ctrl+,` on Windo
 
 ## Building
 
+Build numbers are tracked in `version.json` and incremented automatically by the build scripts (pass `--no-bump` to rebuild without incrementing).
+
+### Both platforms (shared build number)
+
+```bash
+./scripts/build-all.sh
+```
+
 ### macOS
 
 Requires macOS 26+ and Xcode 26+:
@@ -39,7 +47,7 @@ cd macos && swift test
 Requires Go, Node.js, and Wails v2:
 
 ```bash
-wails build -platform windows/amd64
+./scripts/build-windows.sh
 # outputs build/bin/SkyCurrent.exe
 
 go test ./...

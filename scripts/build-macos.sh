@@ -8,7 +8,16 @@ CONTENTS_DIR="$APP_BUNDLE/Contents"
 MACOS_BIN_DIR="$CONTENTS_DIR/MacOS"
 RESOURCES_DIR="$CONTENTS_DIR/Resources"
 
-echo "Building native SwiftUI SkyCurrent for macOS..."
+BUMP_ARGS=()
+for arg in "$@"; do
+  if [ "$arg" = "--no-bump" ]; then
+    BUMP_ARGS+=(--no-bump)
+  fi
+done
+
+read -r APP_VERSION APP_BUILD < <("$ROOT_DIR/scripts/bump-build.sh" ${BUMP_ARGS[@]+"${BUMP_ARGS[@]}"})
+
+echo "Building native SwiftUI SkyCurrent $APP_VERSION ($APP_BUILD) for macOS..."
 cd "$MACOS_DIR"
 swift build -c release
 
@@ -36,7 +45,7 @@ done
 iconutil -c icns "$ICONSET_DIR" -o "$RESOURCES_DIR/AppIcon.icns"
 rm -rf "$(dirname "$ICONSET_DIR")"
 
-cat > "$CONTENTS_DIR/Info.plist" <<'PLIST'
+cat > "$CONTENTS_DIR/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -58,9 +67,9 @@ cat > "$CONTENTS_DIR/Info.plist" <<'PLIST'
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0.0</string>
+    <string>${APP_VERSION}</string>
     <key>CFBundleVersion</key>
-    <string>1</string>
+    <string>${APP_BUILD}</string>
     <key>LSMinimumSystemVersion</key>
     <string>26.0</string>
     <key>NSHighResolutionCapable</key>
@@ -72,5 +81,5 @@ cat > "$CONTENTS_DIR/Info.plist" <<'PLIST'
 PLIST
 
 codesign --force --deep --sign - "$APP_BUNDLE" >/dev/null 2>&1 || true
-echo "Built native macOS app at: $APP_BUNDLE"
+echo "Built native macOS app v${APP_VERSION} (${APP_BUILD}) at: $APP_BUNDLE"
 ls -lh "$MACOS_BIN_DIR/SkyCurrent"

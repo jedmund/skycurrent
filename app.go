@@ -27,6 +27,7 @@ type RouteHealthAlert struct {
 
 type EnvironmentInfo struct {
 	Platform         string               `json:"platform"`
+	DesktopEnv       string               `json:"desktopEnv"`
 	AppVersion       string               `json:"appVersion"`
 	AppBuild         string               `json:"appBuild"`
 	TargetHost       string               `json:"targetHost"`
@@ -101,7 +102,7 @@ func (a *App) beforeClose(ctx context.Context) bool {
 	quitting := a.quitting
 	a.mu.Unlock()
 
-	if !quitting && runtime.GOOS == "windows" && isPlatformTrayActive() {
+	if !quitting && (runtime.GOOS == "windows" || runtime.GOOS == "linux") && isPlatformTrayActive() {
 		a.StopLiveMonitor()
 		wailsRuntime.WindowHide(ctx)
 		return true
@@ -284,6 +285,7 @@ func (a *App) GetEnvironment() EnvironmentInfo {
 
 	return EnvironmentInfo{
 		Platform:         runtime.GOOS,
+		DesktopEnv:       detectDesktopEnvironment(),
 		AppVersion:       appVersion,
 		AppBuild:         appBuild,
 		TargetHost:       TargetHost,
@@ -296,7 +298,7 @@ func (a *App) GetEnvironment() EnvironmentInfo {
 		CustomIPs:        customCopy,
 		HideFlagBanner:   settings.HideFlagBanner,
 		LaunchAtLogin:    isLaunchAtLoginEnabled(),
-		AccentColor:      getWindowsAccentColor(),
+		AccentColor:      getSystemAccentColor(),
 		ActiveRoutes:     routesList,
 		RouteAlert:       alertCopy,
 		SupportsMica:     supportsWindowsMica(),

@@ -1,4 +1,4 @@
-//go:build !darwin && !windows
+//go:build !darwin && !windows && !linux
 
 package main
 
@@ -9,7 +9,7 @@ func hostsFilePath() string {
 }
 
 func writeHostsElevated(_ string) error {
-	return fmt.Errorf("hosts pinning is supported on macOS and Windows")
+	return fmt.Errorf("hosts pinning is supported on macOS, Windows, and Linux")
 }
 
 func detectBrowsers() []BrowserInfo {
@@ -25,11 +25,11 @@ func quitBrowserGracefully(_ BrowserInfo) error {
 }
 
 func launchBrowserWithPoP(_ BrowserInfo, _ string, _ bool) error {
-	return fmt.Errorf("direct browser launch is supported on macOS and Windows")
+	return fmt.Errorf("direct browser launch is supported on macOS, Windows, and Linux")
 }
 
 func launchBrowserClean(_ BrowserInfo) error {
-	return fmt.Errorf("direct browser launch is supported on macOS and Windows")
+	return fmt.Errorf("direct browser launch is supported on macOS, Windows, and Linux")
 }
 
 func detectActiveBrowserRoutes(_ []BrowserInfo) map[string]ActiveBrowserRoute {
@@ -40,7 +40,11 @@ func supportsWindowsMica() bool {
 	return false
 }
 
-func getWindowsAccentColor() string {
+func detectDesktopEnvironment() string {
+	return ""
+}
+
+func getSystemAccentColor() string {
 	return ""
 }
 

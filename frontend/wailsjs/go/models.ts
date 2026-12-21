@@ -93,6 +93,7 @@ export namespace main {
 	}
 	export class EnvironmentInfo {
 	    platform: string;
+	    desktopEnv: string;
 	    appVersion: string;
 	    appBuild: string;
 	    targetHost: string;
@@ -117,6 +118,7 @@ export namespace main {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.platform = source["platform"];
+	        this.desktopEnv = source["desktopEnv"];
 	        this.appVersion = source["appVersion"];
 	        this.appBuild = source["appBuild"];
 	        this.targetHost = source["targetHost"];

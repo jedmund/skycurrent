@@ -10,6 +10,7 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/menu/keys"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
+	"github.com/wailsapp/wails/v2/pkg/options/linux"
 	"github.com/wailsapp/wails/v2/pkg/options/mac"
 	"github.com/wailsapp/wails/v2/pkg/options/windows"
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
@@ -107,6 +108,12 @@ func main() {
 			WindowIsTranslucent:  winMica,
 			BackdropType:         windows.Mica,
 			Theme:                windows.SystemDefault,
+		},
+		Linux: &linux.Options{
+			Icon:                appIcon,
+			WindowIsTranslucent: false,
+			WebviewGpuPolicy:    linux.WebviewGpuPolicyOnDemand,
+			ProgramName:         "skycurrent",
 		},
 	})
 

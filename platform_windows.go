@@ -164,7 +164,11 @@ func supportsWindowsMica() bool {
 	return major > 10 || (major == 10 && build >= 22621)
 }
 
-func getWindowsAccentColor() string {
+func detectDesktopEnvironment() string {
+	return "windows"
+}
+
+func getSystemAccentColor() string {
 	k, err := registry.OpenKey(registry.CURRENT_USER, `Software\Microsoft\Windows\DWM`, registry.QUERY_VALUE)
 	if err != nil {
 		return ""

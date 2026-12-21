@@ -1411,7 +1411,15 @@ function renderInspector() {
             ${state.pinBusy ? 'disabled' : ''}
           >
             ${isPinned ? ICONS.x : ICONS.pin}
-            <span>${isPinned ? 'Remove Hosts Pin' : 'Pin to Hosts File…'}</span>
+            <span>${
+              isPinned
+                ? state.env?.platform === 'linux'
+                  ? 'Remove /etc/hosts Pin'
+                  : 'Remove Hosts Pin'
+                : state.env?.platform === 'linux'
+                  ? 'Pin to /etc/hosts…'
+                  : 'Pin to Hosts File…'
+            }</span>
           </button>
           ${
             isCustomIP
@@ -1647,6 +1655,12 @@ function renderSettingsDialog() {
       `
       : '';
 
+  const isLinux = state.env?.platform === 'linux';
+  const startupTitle = isLinux ? 'Launch at login' : 'Launch at Windows startup';
+  const startupSub = isLinux
+    ? 'Creates an XDG autostart entry (~/.config/autostart/skycurrent.desktop) for GNOME & KDE Plasma.'
+    : 'Starts quietly in the System Tray when you sign in.';
+
   body.innerHTML = `
     <h2 class="dialog-title" id="settings-dialog-title">Settings</h2>
 
@@ -1654,8 +1668,8 @@ function renderSettingsDialog() {
       <div class="dialog-section-label">General</div>
       <label class="fluent-toggle-row">
         <span class="fluent-toggle-label">
-          <span>Launch at Windows startup</span>
-          <span class="fluent-toggle-sub">Starts quietly in the System Tray when you sign in.</span>
+          <span>${startupTitle}</span>
+          <span class="fluent-toggle-sub">${startupSub}</span>
         </span>
         <span class="fluent-switch">
           <input type="checkbox" id="toggle-launch-login" ${state.launchAtLogin ? 'checked' : ''} />
@@ -2054,6 +2068,7 @@ async function bootstrap() {
     const env = await GetEnvironment();
     state.env = env;
     document.documentElement.dataset.platform = env.platform || 'windows';
+    document.documentElement.dataset.desktop = env.desktopEnv || env.platform || 'windows';
     document.documentElement.dataset.mica = env.supportsMica ? 'true' : 'false';
     if (env.accentColor) {
       applyWindowsAccentColor(env.accentColor);

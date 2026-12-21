@@ -14,12 +14,16 @@ Pick any tested IP from the table and open the inspector (`⌃⌘I` on macOS, `C
 - **Monitor a PoP live** (`⌘L` / `Ctrl+L`) with warm requests every 1.5s, or retest it 5 times.
 - **Copy the launch flag** or **pin the IP in your hosts file** temporarily. Akamai rotates edge IPs over time, so unpin when you're done or if a route degrades.
 
-You can set your default browser in Settings (`⌘,` on macOS, `Ctrl+,` on Windows). On macOS, Settings also lets you run SkyCurrent in the menu bar only, both the Dock and menu bar, or the Dock only. On Windows, closing the window minimizes it to the System Tray (use `Quit SkyCurrent` from the tray menu or `Ctrl+Q` to exit).
+You can set your default browser, manage saved custom IPs, toggle launch at login, and optionally hide Chromium's flag warning banner (`--test-type`) in Settings (`⌘,` on macOS, `Ctrl+,` on Windows/Linux).
+
+- **macOS:** Settings lets you run in the menu bar only, both the Dock and menu bar, or the Dock only.
+- **Windows:** Closing the window minimizes to the System Tray (`Quit SkyCurrent` in the tray menu or `Ctrl+Q` to exit).
+- **Linux (GNOME & KDE Plasma):** Automatically adopts Libadwaita styling + GNOME accent colors on GNOME and Breeze styling + `kdeglobals` accent colors on KDE Plasma. Supports native packages and Flatpak browsers, PolicyKit (`pkexec`) for `/etc/hosts`, XDG autostart, and a D-Bus StatusNotifierItem tray on KDE Plasma (and GNOME with AppIndicator).
 
 ## Project layout
 
 - `macos/` — Native Swift/SwiftUI app for macOS 26+ using `Network.framework` and Swift Charts.
-- Root Go code + `frontend/` — Windows app built with Go and Wails v2 (WebView2, Windows 11 Mica with opaque fallback on Windows 10).
+- Root Go code + `frontend/` — Windows (Fluent 2 / Mica with Win 10 fallback) and Linux (GNOME Libadwaita & KDE Breeze) app built with Go and Wails v2.
 
 ## Building
 
@@ -51,4 +55,17 @@ Requires Go, Node.js, and Wails v2:
 # outputs build/bin/SkyCurrent.exe
 
 go test ./...
+```
+
+### Linux (GNOME & KDE Plasma)
+
+Requires Go, Node.js, Wails v2, `libgtk-3-dev`, and `libwebkit2gtk-4.1-dev` (or Docker on macOS):
+
+```bash
+./scripts/build-linux.sh
+# native on Linux -> build/bin/SkyCurrent-linux
+# via Docker on macOS -> build/bin/SkyCurrent-linux-amd64
+
+# Install binary, icon, and .desktop entry to ~/.local
+./scripts/install-linux.sh
 ```

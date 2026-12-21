@@ -138,6 +138,148 @@
   }
 }
 
+/* ==========================================================================
+ * GNOME (Libadwaita) Theme
+ * ========================================================================== */
+html[data-desktop="gnome"] {
+  --font-ui: "Adwaita Sans", "Cantarell", "Inter", system-ui, sans-serif;
+  --font-display: "Adwaita Sans", "Cantarell", "Inter", system-ui, sans-serif;
+  --font-mono: "Adwaita Mono", "JetBrains Mono", "DejaVu Sans Mono", ui-monospace, monospace;
+
+  --radius-control: 6px;
+  --radius-card: 12px;
+  --radius-flyout: 12px;
+
+  --mica-fallback: #fafafa;
+  --card-bg: #ffffff;
+  --card-bg-secondary: #f2f2f4;
+  --flyout-bg: #ffffff;
+  --dialog-bg: #fafafa;
+  --dialog-footer-bg: #f0f0f2;
+  --header-bg: rgba(255, 255, 255, 0.96);
+
+  --control-bg: rgba(0, 0, 0, 0.06);
+  --control-bg-hover: rgba(0, 0, 0, 0.1);
+  --control-bg-active: rgba(0, 0, 0, 0.14);
+  --stroke-card: rgba(0, 0, 0, 0.08);
+  --stroke-control: transparent;
+  --stroke-control-bottom: transparent;
+  --stroke-divider: rgba(0, 0, 0, 0.09);
+
+  --accent: #3584e4;
+  --accent-hover: #2c78d6;
+  --accent-active: #1c71d8;
+  --accent-text: #ffffff;
+  --accent-soft: rgba(53, 132, 228, 0.13);
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-desktop="gnome"] {
+    --mica-fallback: #242424;
+    --card-bg: #303030;
+    --card-bg-secondary: #383838;
+    --flyout-bg: #383838;
+    --dialog-bg: #303030;
+    --dialog-footer-bg: #2a2a2a;
+    --header-bg: rgba(48, 48, 48, 0.96);
+
+    --control-bg: rgba(255, 255, 255, 0.1);
+    --control-bg-hover: rgba(255, 255, 255, 0.15);
+    --control-bg-active: rgba(255, 255, 255, 0.2);
+    --row-hover: rgba(255, 255, 255, 0.05);
+    --row-selected: rgba(255, 255, 255, 0.09);
+    --stroke-card: rgba(255, 255, 255, 0.08);
+    --stroke-control: transparent;
+    --stroke-control-bottom: transparent;
+    --stroke-divider: rgba(255, 255, 255, 0.09);
+
+    --accent: #78aeed;
+    --accent-hover: #69a2e8;
+    --accent-active: #5a96e3;
+    --accent-text: #111111;
+    --accent-soft: rgba(120, 174, 237, 0.18);
+  }
+}
+
+html[data-desktop="gnome"] .fluent-table tbody tr.selected td {
+  background: var(--accent-soft);
+}
+
+html[data-desktop="gnome"] .fluent-table tbody tr.selected td:first-child::before {
+  display: none;
+}
+
+/* ==========================================================================
+ * KDE Plasma (Breeze) Theme
+ * ========================================================================== */
+html[data-desktop="kde"] {
+  --font-ui: "Noto Sans", "Oxygen-Sans", "Liberation Sans", system-ui, sans-serif;
+  --font-display: "Noto Sans", "Oxygen-Sans", system-ui, sans-serif;
+  --font-mono: "Hack", "Noto Sans Mono", "DejaVu Sans Mono", ui-monospace, monospace;
+
+  --radius-control: 4px;
+  --radius-card: 5px;
+  --radius-flyout: 5px;
+
+  --mica-fallback: #eff0f1;
+  --card-bg: #fcfcfc;
+  --card-bg-secondary: #f3f4f5;
+  --flyout-bg: #fcfcfc;
+  --dialog-bg: #eff0f1;
+  --dialog-footer-bg: #e6e8ea;
+  --header-bg: rgba(252, 252, 252, 0.96);
+
+  --control-bg: #fcfcfc;
+  --control-bg-hover: #eff0f1;
+  --control-bg-active: #e3e5e7;
+  --stroke-card: rgba(35, 38, 41, 0.18);
+  --stroke-control: rgba(35, 38, 41, 0.24);
+  --stroke-control-bottom: rgba(35, 38, 41, 0.28);
+  --stroke-divider: rgba(35, 38, 41, 0.12);
+
+  --accent: #3daee9;
+  --accent-hover: #2da2e0;
+  --accent-active: #2093cf;
+  --accent-text: #ffffff;
+  --accent-soft: rgba(61, 174, 233, 0.18);
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-desktop="kde"] {
+    --mica-fallback: #1b1e20;
+    --card-bg: #232629;
+    --card-bg-secondary: #2a2e32;
+    --flyout-bg: #2a2e32;
+    --dialog-bg: #232629;
+    --dialog-footer-bg: #1e2124;
+    --header-bg: rgba(35, 38, 41, 0.96);
+
+    --control-bg: #31363b;
+    --control-bg-hover: #3b4045;
+    --control-bg-active: #454b52;
+    --row-hover: rgba(61, 174, 233, 0.08);
+    --row-selected: rgba(61, 174, 233, 0.22);
+    --stroke-card: rgba(252, 252, 252, 0.13);
+    --stroke-control: rgba(252, 252, 252, 0.2);
+    --stroke-control-bottom: rgba(252, 252, 252, 0.2);
+    --stroke-divider: rgba(252, 252, 252, 0.1);
+
+    --accent: #3daee9;
+    --accent-hover: #53b8ec;
+    --accent-active: #2da2e0;
+    --accent-text: #101417;
+    --accent-soft: rgba(61, 174, 233, 0.2);
+  }
+}
+
+html[data-desktop="kde"] .fluent-table tbody tr.selected td {
+  background: var(--accent-soft);
+}
+
+html[data-desktop="kde"] .fluent-table tbody tr.selected td:first-child::before {
+  display: none;
+}
+
 * {
   box-sizing: border-box;
   margin: 0;

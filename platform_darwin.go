@@ -201,7 +201,11 @@ func supportsWindowsMica() bool {
 	return false
 }
 
-func getWindowsAccentColor() string {
+func detectDesktopEnvironment() string {
+	return "darwin"
+}
+
+func getSystemAccentColor() string {
 	return ""
 }
 

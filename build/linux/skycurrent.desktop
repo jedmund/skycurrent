@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=SkyCurrent
+GenericName=Akamai Edge PoP Finder
+Comment=Discover and benchmark Akamai edge nodes for Granblue Fantasy
+Exec=skycurrent
+Icon=skycurrent
+Terminal=false
+Categories=Network;Utility;
+Keywords=Granblue;Akamai;CDN;DNS;Latency;Ping;
+StartupWMClass=skycurrent
+StartupNotify=true

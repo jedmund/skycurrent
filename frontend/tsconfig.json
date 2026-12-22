@@ -14,6 +14,7 @@
     "isolatedModules": true,
     "esModuleInterop": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "noImplicitReturns": true,
@@ -21,5 +22,8 @@
   },
   "include": [
     "src"
+  ],
+  "exclude": [
+    "src/*.test.ts"
   ]
 }

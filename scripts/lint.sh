@@ -50,10 +50,10 @@ run_go_checks() {
 
 run_frontend_checks() {
   if [ ! -d frontend/node_modules ]; then
-    echo "lint: skipping tsc (frontend/node_modules not installed)"
+    echo "lint: skipping frontend checks (frontend/node_modules not installed)"
     return 0
   fi
-  (cd frontend && npx tsc --noEmit)
+  (cd frontend && npx tsc --noEmit && npm test)
 }
 
 case "$MODE" in

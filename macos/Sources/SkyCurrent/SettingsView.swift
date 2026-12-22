@@ -4,6 +4,32 @@ struct SettingsView: View {
     @Bindable var store: SkyCurrentStore
 
     var body: some View {
+        TabView {
+            Tab("General", systemImage: "gearshape") {
+                GeneralSettingsTab(store: store)
+            }
+
+            Tab("Browser", systemImage: "globe") {
+                BrowserSettingsTab(store: store)
+            }
+
+            Tab("Edges", systemImage: "star") {
+                EdgesSettingsTab(store: store)
+            }
+        }
+        .frame(width: 480)
+        .onAppear {
+            store.refreshLaunchAtLoginState()
+        }
+    }
+}
+
+// MARK: - General Tab
+
+private struct GeneralSettingsTab: View {
+    @Bindable var store: SkyCurrentStore
+
+    var body: some View {
         Form {
             Section {
                 Picker("Show SkyCurrent in", selection: $store.displayMode) {
@@ -19,8 +45,6 @@ struct SettingsView: View {
                     }
                 }
                 .pickerStyle(.menu)
-
-                Toggle("Show Favorites First", isOn: $store.sortFavoritesFirst)
 
                 Toggle("Launch at Login", isOn: Binding(
                     get: { store.launchAtLogin },
@@ -45,16 +69,57 @@ struct SettingsView: View {
                         .font(.caption)
                         .foregroundStyle(.red)
                 }
-            } header: {
-                Text("General")
             } footer: {
                 Text(displayModeFooter)
             }
 
             Section {
-                if store.browsers.isEmpty {
-                    Text("No supported Chromium browsers detected (Vivaldi, Google Chrome, SRWare Iron, Microsoft Edge, Brave, or Chromium).")
+                HStack {
+                    Text("Version")
+                    Spacer()
+                    Text(versionLabel)
                         .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var versionLabel: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "1.0.0"
+        let build = info?["CFBundleVersion"] as? String ?? "1"
+        return "\(version) (\(build))"
+    }
+
+    private var displayModeFooter: String {
+        switch store.displayMode {
+        case .menuBarOnly:
+            return "Runs quietly in the menu bar without a Dock icon. Open the full window anytime from the menu bar."
+        case .dockAndMenuBar:
+            return "Shows in both the Dock and the menu bar for quick PoP switching."
+        case .dockOnly:
+            return "Shows only in the Dock with no menu bar icon."
+        }
+    }
+}
+
+// MARK: - Browser Tab
+
+private struct BrowserSettingsTab: View {
+    @Bindable var store: SkyCurrentStore
+
+    var body: some View {
+        Form {
+            Section {
+                if store.browsers.isEmpty {
+                    Text(
+                        "No supported Chromium browsers detected " +
+                        "(Vivaldi, Google Chrome, SRWare Iron, Microsoft Edge, Brave, or Chromium)."
+                    )
+                    .foregroundStyle(.secondary)
                 } else {
                     Picker("Default Browser", selection: $store.defaultBrowserID) {
                         ForEach(store.browsers) { browser in
@@ -70,14 +135,18 @@ struct SettingsView: View {
                 }
 
                 Toggle("Hide Chromium flag warning banner", isOn: $store.hideUnsupportedFlagBanner)
-            } header: {
-                Text("Browser")
             } footer: {
-                Text("Adds --test-type when launching a browser to hide Chromium's \"unsupported command-line flag\" banner. Best used with a dedicated Granblue browser.")
+                Text(
+                    "Adds --test-type when launching a browser to hide Chromium's " +
+                    "\"unsupported command-line flag\" banner. Best used with a dedicated Granblue browser."
+                )
             }
 
-            if !store.sortedActiveRoutes.isEmpty {
-                Section("Active Browser Routes") {
+            Section("Active Browser Routes") {
+                if store.sortedActiveRoutes.isEmpty {
+                    Text("No browsers are currently routed through SkyCurrent.")
+                        .foregroundStyle(.secondary)
+                } else {
                     ForEach(store.sortedActiveRoutes) { route in
                         HStack(spacing: 10) {
                             Image(nsImage: route.browser.icon)
@@ -100,8 +169,29 @@ struct SettingsView: View {
                     }
                 }
             }
+        }
+        .formStyle(.grouped)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
 
+// MARK: - Edges Tab
+
+private struct EdgesSettingsTab: View {
+    @Bindable var store: SkyCurrentStore
+
+    private var listHeight: CGFloat {
+        let rowCount = max(1, store.favoriteIPs.count) + max(1, store.customIPs.count)
+        return min(460, max(260, CGFloat(170 + rowCount * 36)))
+    }
+
+    var body: some View {
+        Form {
             Section {
+                Toggle("Show Favorites First", isOn: $store.sortFavoritesFirst)
+            }
+
+            Section("Favorites") {
                 if store.favoriteIPs.isEmpty {
                     Text("No favorite edge nodes. Click the star next to any PoP to keep it in the list.")
                         .foregroundStyle(.secondary)
@@ -133,12 +223,13 @@ struct SettingsView: View {
                         }
                     }
                 }
-            } header: {
-                Text("Favorites")
             }
 
-            if !store.customIPs.isEmpty {
-                Section("Saved Custom IPs") {
+            Section("Saved Custom IPs") {
+                if store.customIPs.isEmpty {
+                    Text("No saved custom IPs. Use + in the toolbar to test and save an Akamai edge IP.")
+                        .foregroundStyle(.secondary)
+                } else {
                     ForEach(store.customIPs, id: \.self) { ip in
                         HStack {
                             Text(ip)
@@ -157,40 +248,8 @@ struct SettingsView: View {
                     }
                 }
             }
-
-            Section {
-                HStack {
-                    Text("Version")
-                    Spacer()
-                    Text(versionLabel)
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                }
-            }
         }
         .formStyle(.grouped)
-        .frame(width: 470)
-        .fixedSize(horizontal: false, vertical: true)
-        .onAppear {
-            store.refreshLaunchAtLoginState()
-        }
-    }
-
-    private var versionLabel: String {
-        let info = Bundle.main.infoDictionary
-        let version = info?["CFBundleShortVersionString"] as? String ?? "1.0.0"
-        let build = info?["CFBundleVersion"] as? String ?? "1"
-        return "\(version) (\(build))"
-    }
-
-    private var displayModeFooter: String {
-        switch store.displayMode {
-        case .menuBarOnly:
-            return "Runs quietly in the menu bar without a Dock icon. Open the full window anytime from the menu bar."
-        case .dockAndMenuBar:
-            return "Shows in both the Dock and the menu bar for quick PoP switching."
-        case .dockOnly:
-            return "Shows only in the Dock with no menu bar icon."
-        }
+        .frame(height: listHeight)
     }
 }

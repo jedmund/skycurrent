@@ -66,6 +66,7 @@ enum RouteHealthEvaluator {
                 return RouteHealthAlert(
                     ip: pinned,
                     severity: .critical,
+                    pillText: "Unreachable",
                     message: "Pinned hosts IP \(pinned) is unreachable — unpin or switch PoP",
                     isHostsPin: true
                 )
@@ -76,6 +77,7 @@ enum RouteHealthEvaluator {
                 return RouteHealthAlert(
                     ip: pinned,
                     severity: .warning,
+                    pillText: String(format: "%.0f ms slower than best", diff),
                     message: String(format: "Pinned %@%@ is %.0f ms slower than %@", pinned, ageNote, diff, best.ip),
                     isHostsPin: true
                 )
@@ -88,6 +90,7 @@ enum RouteHealthEvaluator {
                 return RouteHealthAlert(
                     ip: route.ip,
                     severity: .critical,
+                    pillText: "Unreachable",
                     message: "\(route.name)'s PoP (\(route.ip)) stopped responding",
                     isHostsPin: false
                 )
@@ -97,6 +100,7 @@ enum RouteHealthEvaluator {
                 return RouteHealthAlert(
                     ip: route.ip,
                     severity: .warning,
+                    pillText: String(format: "%.0f ms slower than best", diff),
                     message: String(format: "%@ (%@) is %.0f ms slower than %@", route.name, route.ip, diff, best.ip),
                     isHostsPin: false
                 )

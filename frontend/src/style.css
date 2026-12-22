@@ -855,6 +855,20 @@ table.fluent-table {
   color: var(--text-secondary);
 }
 
+.route-pill.warning {
+  background: var(--caution-soft);
+  border-color: transparent;
+  color: var(--caution-text);
+  font-weight: 500;
+}
+
+.route-pill.critical {
+  background: var(--danger-soft);
+  border-color: transparent;
+  color: var(--danger-text);
+  font-weight: 500;
+}
+
 .pin-pill {
   display: inline-flex;
   align-items: center;
@@ -867,6 +881,11 @@ table.fluent-table {
   color: var(--caution-text);
   font-size: 12px;
   font-weight: 500;
+}
+
+.pin-pill.critical {
+  background: var(--danger-soft);
+  color: var(--danger-text);
 }
 
 .pin-pill code {

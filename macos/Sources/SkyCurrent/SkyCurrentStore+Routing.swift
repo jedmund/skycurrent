@@ -65,6 +65,7 @@ extension SkyCurrentStore {
                 routeAlert = RouteHealthAlert(
                     ip: target.ip,
                     severity: .critical,
+                    pillText: "Unreachable",
                     message: "\(target.label) (\(target.ip)) stopped responding — switch PoP",
                     isHostsPin: target.isHostsPin
                 )
@@ -77,6 +78,7 @@ extension SkyCurrentStore {
                 routeAlert = RouteHealthAlert(
                     ip: target.ip,
                     severity: .warning,
+                    pillText: String(format: "+%.0f ms slower", delta),
                     message: String(
                         format: "%@ (%@) degraded to %.0f ms (+%.0f ms)",
                         target.label,

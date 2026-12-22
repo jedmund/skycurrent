@@ -246,6 +246,7 @@ struct RouteHealthAlert: Equatable {
 
     let ip: String
     let severity: Severity
+    let pillText: String
     let message: String
     let isHostsPin: Bool
 }

@@ -25,29 +25,12 @@ struct BottomStatusBar: View {
 
                 Spacer(minLength: 8)
 
-                if let alert = store.routeAlert {
-                    let color: Color = alert.severity == .critical ? .red : .orange
-                    Button {
-                        store.userPickedIP = true
-                        store.selectedIP = alert.ip
-                        store.isInspectorPresented = true
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .font(.caption2)
-                            Text(alert.message)
-                                .font(.caption.weight(.medium))
-                                .lineLimit(1)
-                        }
-                        .foregroundStyle(color)
-                        .padding(.horizontal, 11)
-                        .padding(.vertical, 7)
-                    }
-                    .buttonStyle(.plain)
-                    .glassEffect(.regular.tint(color.opacity(0.2)).interactive(), in: .capsule)
-                }
+                if let activeRoute = primaryActiveRoute {
+                    let browserAlert = (store.routeAlert?.isHostsPin == false && store.routeAlert?.ip == activeRoute.ip)
+                        ? store.routeAlert
+                        : nil
+                    let tintColor: Color? = browserAlert.map { $0.severity == .critical ? .red : .orange }
 
-                if let activeRoute = store.sortedActiveRoutes.first {
                     Button {
                         store.userPickedIP = true
                         store.selectedIP = activeRoute.ip
@@ -58,28 +41,62 @@ struct BottomStatusBar: View {
                                 .resizable()
                                 .interpolation(.high)
                                 .frame(width: 14, height: 14)
-                            Text(activeRoute.ip)
-                                .font(.system(.caption, design: .monospaced))
+
+                            if let browserAlert {
+                                Text(browserAlert.pillText)
+                                    .font(.caption.weight(.medium))
+                                    .lineLimit(1)
+                            } else {
+                                Text(activeRoute.ip)
+                                    .font(.system(.caption, design: .monospaced))
+                            }
+
                             if store.sortedActiveRoutes.count > 1 {
                                 Text("+\(store.sortedActiveRoutes.count - 1)")
                                     .font(.caption2.weight(.semibold))
                                     .foregroundStyle(.secondary)
                             }
                         }
+                        .foregroundStyle(tintColor ?? .primary)
                         .padding(.horizontal, 11)
                         .padding(.vertical, 7)
                     }
                     .buttonStyle(.plain)
-                    .glassEffect(.regular.interactive(), in: .capsule)
-                    .help("\(activeRoute.browser.name) is currently routed to \(activeRoute.ip) — click to select")
+                    .glassEffect(
+                        tintColor.map { .regular.tint($0.opacity(0.2)).interactive() } ?? .regular.interactive(),
+                        in: .capsule
+                    )
+                    .help(
+                        browserAlert.map { "\($0.message) — click to inspect" }
+                            ?? "\(activeRoute.browser.name) is currently routed to \(activeRoute.ip) — click to select"
+                    )
                 }
 
                 if let pinned = store.pinnedIP {
+                    let pinAlert = (store.routeAlert?.isHostsPin == true) ? store.routeAlert : nil
+                    let pinColor: Color = pinAlert?.severity == .critical ? .red : .orange
+
                     HStack(spacing: 6) {
-                        Image(systemName: "pin.fill")
-                            .font(.caption2)
-                        Text(pinned)
-                            .font(.system(.caption, design: .monospaced))
+                        Button {
+                            store.userPickedIP = true
+                            store.selectedIP = pinned
+                            store.isInspectorPresented = true
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "pin.fill")
+                                    .font(.caption2)
+                                if let pinAlert {
+                                    Text(pinAlert.pillText)
+                                        .font(.caption.weight(.medium))
+                                        .lineLimit(1)
+                                } else {
+                                    Text(pinned)
+                                        .font(.system(.caption, design: .monospaced))
+                                }
+                            }
+                        }
+                        .buttonStyle(.plain)
+
                         Button("Unpin") {
                             store.unpinHosts()
                         }
@@ -87,15 +104,25 @@ struct BottomStatusBar: View {
                         .font(.caption.weight(.semibold))
                         .underline()
                     }
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(pinColor)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 7)
-                    .glassEffect(.regular.tint(.orange.opacity(0.22)).interactive(), in: .capsule)
+                    .glassEffect(.regular.tint(pinColor.opacity(0.22)).interactive(), in: .capsule)
+                    .help(pinAlert?.message ?? "Pinned to \(pinned) in /etc/hosts")
                 }
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
         }
+    }
+
+    private var primaryActiveRoute: ActiveBrowserRoute? {
+        if let alert = store.routeAlert, !alert.isHostsPin,
+           let matched = store.sortedActiveRoutes.first(where: { $0.ip == alert.ip })
+        {
+            return matched
+        }
+        return store.sortedActiveRoutes.first
     }
 
     @ViewBuilder

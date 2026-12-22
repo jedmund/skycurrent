@@ -100,37 +100,42 @@ export function renderStatusStrip(actions: StatusStripActions) {
 
   const chunks: string[] = [];
 
-  if (state.routeAlert) {
-    const crit = state.routeAlert.severity === 'critical';
-    chunks.push(`
-      <button
-        class="alert-pill ${crit ? 'critical' : ''}"
-        id="route-alert-pill"
-        type="button"
-        title="${escapeHtml(state.routeAlert.message)}"
-      >
-        ${ICONS.warn}
-        <span>${escapeHtml(state.routeAlert.message)}</span>
-      </button>
-    `);
-  }
+  const primaryRoute =
+    (state.routeAlert && !state.routeAlert.isHostsPin
+      ? state.activeRoutes.find((r) => r.ip === state.routeAlert?.ip)
+      : undefined) ?? state.activeRoutes[0];
 
-  if (state.activeRoutes.length > 0) {
-    const first = state.activeRoutes[0];
-    const iconUrl = getBrowserIconUrl(first.browser);
+  if (primaryRoute) {
+    const browserAlert =
+      state.routeAlert && !state.routeAlert.isHostsPin && state.routeAlert.ip === primaryRoute.ip
+        ? state.routeAlert
+        : null;
+    const iconUrl = getBrowserIconUrl(primaryRoute.browser);
     const extra =
       state.activeRoutes.length > 1
         ? `<span class="extra-count">+${state.activeRoutes.length - 1}</span>`
         : '';
+    const severityCls = browserAlert
+      ? browserAlert.severity === 'critical'
+        ? 'critical'
+        : 'warning'
+      : '';
+    const labelHtml = browserAlert
+      ? `<span>${escapeHtml(browserAlert.pillText || browserAlert.message)}</span>`
+      : `<code>${escapeHtml(primaryRoute.ip)}</code>`;
+    const tooltip = browserAlert
+      ? `${browserAlert.message} — click to inspect`
+      : `${primaryRoute.browser.name} is routed to ${primaryRoute.ip} — click to inspect`;
+
     chunks.push(`
       <button
-        class="route-pill"
+        class="route-pill ${severityCls}"
         id="active-route-pill"
         type="button"
-        title="${escapeHtml(first.browser.name)} is routed to ${escapeHtml(first.ip)} — click to inspect"
+        title="${escapeHtml(tooltip)}"
       >
         ${iconUrl ? `<img class="row-browser-icon" src="${escapeHtml(iconUrl)}" alt="" />` : ''}
-        <code>${escapeHtml(first.ip)}</code>
+        ${labelHtml}
         ${extra}
       </button>
     `);
@@ -138,10 +143,14 @@ export function renderStatusStrip(actions: StatusStripActions) {
 
   const pinned = state.env?.pinnedIp;
   if (pinned) {
+    const pinAlert = state.routeAlert?.isHostsPin ? state.routeAlert : null;
+    const critCls = pinAlert?.severity === 'critical' ? 'critical' : '';
+    const pinLabel = pinAlert
+      ? `<span>${escapeHtml(pinAlert.pillText || pinAlert.message)}</span>`
+      : `<span>Pinned</span><code>${escapeHtml(pinned)}</code>`;
     chunks.push(`
-      <span class="pin-pill">
-        <span>Pinned</span>
-        <code>${escapeHtml(pinned)}</code>
+      <span class="pin-pill ${critCls}" title="${escapeHtml(pinAlert?.message ?? `Pinned to ${pinned}`)}">
+        ${pinLabel}
         <button id="status-unpin-btn" type="button">Unpin</button>
       </span>
     `);
@@ -149,13 +158,8 @@ export function renderStatusStrip(actions: StatusStripActions) {
 
   pillsEl.innerHTML = chunks.join('');
 
-  document.getElementById('route-alert-pill')?.addEventListener('click', () => {
-    if (state.routeAlert) actions.onSelectRow(state.routeAlert.ip, true);
-  });
-
   document.getElementById('active-route-pill')?.addEventListener('click', () => {
-    const first = state.activeRoutes[0];
-    if (first) actions.onSelectRow(first.ip, true);
+    if (primaryRoute) actions.onSelectRow(primaryRoute.ip, true);
   });
 
   document.getElementById('status-unpin-btn')?.addEventListener('click', () => {

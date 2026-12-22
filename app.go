@@ -21,6 +21,7 @@ var (
 type RouteHealthAlert struct {
 	IP         string `json:"ip"`
 	Severity   string `json:"severity"` // "warning" or "critical"
+	PillText   string `json:"pillText"`
 	Message    string `json:"message"`
 	IsHostsPin bool   `json:"isHostsPin"`
 }

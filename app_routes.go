@@ -37,15 +37,18 @@ func evaluateRouteHealth(results []ProbeResult, pinnedIP string, routes []Active
 				return &RouteHealthAlert{
 					IP:         pinnedIP,
 					Severity:   "critical",
+					PillText:   "Unreachable",
 					Message:    fmt.Sprintf("Pinned hosts IP %s is unreachable — unpin or switch PoP", pinnedIP),
 					IsHostsPin: true,
 				}
 			}
 			if best != nil && best.IP != pinnedIP && (pr.OriginTTFBMs-best.OriginTTFBMs) >= 45 {
+				diff := pr.OriginTTFBMs - best.OriginTTFBMs
 				return &RouteHealthAlert{
 					IP:         pinnedIP,
 					Severity:   "warning",
-					Message:    fmt.Sprintf("Pinned %s is %.0f ms slower than %s", pinnedIP, pr.OriginTTFBMs-best.OriginTTFBMs, best.IP),
+					PillText:   fmt.Sprintf("%.0f ms slower than best", diff),
+					Message:    fmt.Sprintf("Pinned %s is %.0f ms slower than %s", pinnedIP, diff, best.IP),
 					IsHostsPin: true,
 				}
 			}
@@ -61,15 +64,18 @@ func evaluateRouteHealth(results []ProbeResult, pinnedIP string, routes []Active
 			return &RouteHealthAlert{
 				IP:         rt.IP,
 				Severity:   "critical",
+				PillText:   "Unreachable",
 				Message:    fmt.Sprintf("%s's PoP (%s) stopped responding", rt.Browser.Name, rt.IP),
 				IsHostsPin: false,
 			}
 		}
 		if best != nil && best.IP != rt.IP && (res.OriginTTFBMs-best.OriginTTFBMs) >= 45 {
+			diff := res.OriginTTFBMs - best.OriginTTFBMs
 			return &RouteHealthAlert{
 				IP:         rt.IP,
 				Severity:   "warning",
-				Message:    fmt.Sprintf("%s (%s) is %.0f ms slower than %s", rt.Browser.Name, rt.IP, res.OriginTTFBMs-best.OriginTTFBMs, best.IP),
+				PillText:   fmt.Sprintf("%.0f ms slower than best", diff),
+				Message:    fmt.Sprintf("%s (%s) is %.0f ms slower than %s", rt.Browser.Name, rt.IP, diff, best.IP),
 				IsHostsPin: false,
 			}
 		}
@@ -208,16 +214,19 @@ func (a *App) runRouteHealthCheck(ctx context.Context) {
 			a.setRouteAlert(&RouteHealthAlert{
 				IP:         t.ip,
 				Severity:   "critical",
+				PillText:   "Unreachable",
 				Message:    fmt.Sprintf("%s (%s) stopped responding — switch PoP", t.label, t.ip),
 				IsHostsPin: t.isHostsPin,
 			})
 			return
 		}
 		if existing != nil && existing.Error == "" && existing.OriginTTFBMs > 0 && (fresh.OriginTTFBMs-existing.OriginTTFBMs) >= 35 {
+			delta := fresh.OriginTTFBMs - existing.OriginTTFBMs
 			a.setRouteAlert(&RouteHealthAlert{
 				IP:         t.ip,
 				Severity:   "warning",
-				Message:    fmt.Sprintf("%s (%s) degraded to %.0f ms (+%.0f ms)", t.label, t.ip, fresh.OriginTTFBMs, fresh.OriginTTFBMs-existing.OriginTTFBMs),
+				PillText:   fmt.Sprintf("+%.0f ms slower", delta),
+				Message:    fmt.Sprintf("%s (%s) degraded to %.0f ms (+%.0f ms)", t.label, t.ip, fresh.OriginTTFBMs, delta),
 				IsHostsPin: t.isHostsPin,
 			})
 			return

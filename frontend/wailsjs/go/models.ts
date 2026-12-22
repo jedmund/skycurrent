@@ -76,6 +76,7 @@ export namespace main {
 	export class RouteHealthAlert {
 	    ip: string;
 	    severity: string;
+	    pillText: string;
 	    message: string;
 	    isHostsPin: boolean;
 	
@@ -87,6 +88,7 @@ export namespace main {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.ip = source["ip"];
 	        this.severity = source["severity"];
+	        this.pillText = source["pillText"];
 	        this.message = source["message"];
 	        this.isHostsPin = source["isHostsPin"];
 	    }

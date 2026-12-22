@@ -124,6 +124,7 @@ export function renderInspector(actions: InspectorActions) {
   if (isPinned) badge = `<span class="fluent-badge pinned">Pinned</span>`;
   else if (best?.ip === sel.ip) badge = `<span class="fluent-badge best">Best</span>`;
   else if (sel.isCurrent) badge = `<span class="fluent-badge current">System</span>`;
+  if (isLive) badge += `<span class="fluent-badge best">Live</span>`;
 
   const validLive = isLive ? state.liveSamples.filter((s) => !s.error && s.ttfbMs > 0) : [];
   const displayMs = validLive.length > 0 ? validLive[validLive.length - 1].ttfbMs : sel.originTtfbMs;

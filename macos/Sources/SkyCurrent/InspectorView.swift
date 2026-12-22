@@ -80,13 +80,17 @@ struct InspectorView: View {
         let isPinned = store.pinnedIP == sel.ip
 
         return VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .center, spacing: 8) {
+            HStack(alignment: .center, spacing: 6) {
                 Text(sel.ip)
                     .font(.system(.headline, design: .monospaced))
                     .foregroundStyle(.primary)
                     .textSelection(.enabled)
 
                 statusTag(for: sel, isPinned: isPinned)
+
+                if isLive {
+                    tagPill("Live", fg: windAccentColor, bg: windAccentColor.opacity(0.16))
+                }
 
                 Spacer()
 
@@ -99,17 +103,6 @@ struct InspectorView: View {
                 }
                 .buttonStyle(.plain)
                 .help(sel.isFavorite ? "Remove from Favorites" : "Add to Favorites")
-
-                if isLive {
-                    HStack(spacing: 4) {
-                        Circle()
-                            .fill(windAccentColor)
-                            .frame(width: 6, height: 6)
-                        Text("Live")
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(windAccentColor)
-                    }
-                }
             }
 
             HStack(alignment: .firstTextBaseline) {

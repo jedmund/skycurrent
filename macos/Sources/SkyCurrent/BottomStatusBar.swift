@@ -40,26 +40,26 @@ struct BottomStatusBar: View {
                             Image(nsImage: activeRoute.browser.icon)
                                 .resizable()
                                 .interpolation(.high)
-                                .frame(width: 14, height: 14)
+                                .frame(width: 15, height: 15)
 
                             if let browserAlert {
                                 Text(browserAlert.pillText)
-                                    .font(.caption.weight(.medium))
+                                    .font(.callout.weight(.medium))
                                     .lineLimit(1)
                             } else {
                                 Text(activeRoute.ip)
-                                    .font(.system(.caption, design: .monospaced))
+                                    .font(.system(.callout, design: .monospaced).weight(.medium))
                             }
 
                             if store.sortedActiveRoutes.count > 1 {
                                 Text("+\(store.sortedActiveRoutes.count - 1)")
-                                    .font(.caption2.weight(.semibold))
+                                    .font(.callout.weight(.semibold))
                                     .foregroundStyle(.secondary)
                             }
                         }
                         .foregroundStyle(tintColor ?? .primary)
-                        .padding(.horizontal, 11)
-                        .padding(.vertical, 7)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
                     }
                     .buttonStyle(.plain)
                     .glassEffect(
@@ -84,14 +84,14 @@ struct BottomStatusBar: View {
                         } label: {
                             HStack(spacing: 6) {
                                 Image(systemName: "pin.fill")
-                                    .font(.caption2)
+                                    .font(.callout)
                                 if let pinAlert {
                                     Text(pinAlert.pillText)
-                                        .font(.caption.weight(.medium))
+                                        .font(.callout.weight(.medium))
                                         .lineLimit(1)
                                 } else {
                                     Text(pinned)
-                                        .font(.system(.caption, design: .monospaced))
+                                        .font(.system(.callout, design: .monospaced).weight(.medium))
                                 }
                             }
                         }
@@ -101,12 +101,12 @@ struct BottomStatusBar: View {
                             store.unpinHosts()
                         }
                         .buttonStyle(.plain)
-                        .font(.caption.weight(.semibold))
+                        .font(.callout.weight(.semibold))
                         .underline()
                     }
                     .foregroundStyle(pinColor)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
                     .glassEffect(.regular.tint(pinColor.opacity(0.22)).interactive(), in: .capsule)
                     .help(pinAlert?.message ?? "Pinned to \(pinned) in /etc/hosts")
                 }

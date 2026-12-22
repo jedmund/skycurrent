@@ -828,14 +828,14 @@ table.fluent-table {
   align-items: center;
   gap: 6px;
   height: 34px;
-  padding: 0 11px;
+  padding: 0 12px;
   border-radius: var(--radius-card);
   background: var(--card-bg);
   border: 1px solid var(--stroke-control);
   border-bottom-color: var(--stroke-control-bottom);
   color: var(--text-primary);
   font-family: var(--font-ui);
-  font-size: 12px;
+  font-size: 12.5px;
   cursor: pointer;
   transition: background-color 90ms ease;
 }
@@ -846,11 +846,11 @@ table.fluent-table {
 
 .route-pill code {
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: 12px;
 }
 
 .route-pill .extra-count {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--text-secondary);
 }
@@ -874,12 +874,12 @@ table.fluent-table {
   align-items: center;
   gap: 7px;
   height: 34px;
-  padding: 0 11px;
+  padding: 0 12px;
   border-radius: var(--radius-card);
   background: var(--caution-soft);
   border: 1px solid transparent;
   color: var(--caution-text);
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 500;
 }
 
@@ -890,7 +890,7 @@ table.fluent-table {
 
 .pin-pill code {
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: 12px;
 }
 
 .pin-pill button {
@@ -899,7 +899,7 @@ table.fluent-table {
   background: transparent;
   color: inherit;
   font-family: var(--font-ui);
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
   text-decoration: underline;

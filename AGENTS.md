@@ -1,0 +1,50 @@
+# Working on SkyCurrent
+
+Cross-platform desktop utility for discovering, benchmarking, and routing Granblue Fantasy (`game.granbluefantasy.jp`) across Akamai edge PoPs.
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) for the full code, UI, and validation rules.
+
+## Layout
+
+- `macos/` — Native Swift 6 / SwiftUI macOS 26+ app (`Package.swift`, `Sources/SkyCurrent/`, `Tests/SkyCurrentTests/`). Built with `./scripts/build-macos.sh` → `build/bin/SkyCurrent.app`.
+- Root `*.go` — Go backend for Windows & Linux (Wails v2):
+  - `main.go`, `app.go`, `probe.go`, `hosts.go`, `settings.go` — Core probing, hosts pinning, settings, auto-refresh, and Wails bindings.
+  - `platform_windows.go`, `tray_windows.go` — Pure-Go Win32 APIs (Mica/Win10 fallback, PEB browser detection, UAC elevation via `--apply-hosts`, Win32 tray). **No PowerShell.**
+  - `platform_linux.go`, `tray_linux.go` — GNOME & KDE Plasma detection, accent colors, `/proc` + Flatpak browser discovery, `pkexec` hosts pinning, XDG autostart, D-Bus StatusNotifierItem tray.
+  - `platform_darwin.go`, `platform_other.go`, `tray_other.go` — Non-Windows/Linux stubs for running `go test` / dev builds locally.
+- `frontend/` — TypeScript + Vite UI for Windows (Fluent 2 / Mica) and Linux (Libadwaita / Breeze). Wails bindings live in `frontend/wailsjs/` (regenerate with `wails generate module`).
+- `scripts/` — Shared build, version-bumping (`version.json`), lint, install, and release helpers.
+- `docs/escape-hatches.md` — Inventory of every AppKit escape hatch in `macos/`.
+
+## Rules
+
+- **Feature parity:** Changes to probing, favorites, sorting, columns, auto-refresh, route health, or terminology must land on both `macos/` and Go + `frontend/` unless explicitly OS-specific.
+- **macOS build boundary:** Never build macOS with Wails (`wails build` on darwin would overwrite `build/bin/SkyCurrent.app`). Always use `./scripts/build-macos.sh`.
+- **SwiftUI first:** Every AppKit escape hatch (`NSViewRepresentable`, `NSViewControllerRepresentable`, `NSApplicationDelegateAdaptor`, `NSEvent` monitors, `NSStatusItem`, `NSWindow`/`NSToolbar` access) must have a row in [docs/escape-hatches.md](docs/escape-hatches.md).
+- **Strict safety:** Swift 6 strict concurrency, no force unwraps/casts outside tests, document every `@unchecked Sendable` with `// swiftlint:disable:next unchecked_concurrency` and a reason. Strict TypeScript with no `any` or `@ts-ignore`.
+- **Shrink baselines, never grow them:** `.swiftlint-baseline.json` holds pre-existing SwiftLint violations (mostly file/body lengths). When fixing one, run `./scripts/lint.sh --update-baseline` in the same commit. Never add new violations to it.
+- **No AI prose:** Keep README, UI labels, status messages, and commits concise and human.
+
+## Validate before pushing
+
+```sh
+./scripts/lint.sh
+(cd macos && swift test)
+./scripts/build-macos.sh --no-bump
+(cd frontend && npm run build)
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go vet ./...
+go test -run TestBuildUpdatedHostsContent ./...
+```
+
+If Go exported methods or structs changed, run `PATH="$HOME/go/bin:$PATH" wails generate module` and include the updated `frontend/wailsjs/` files.
+
+## Commits and MRs
+
+GitLab (remote `origin`) is the source repo.
+
+- Survey first (`git status`, `git diff`, `git log --oneline -5`).
+- Stage explicit paths with `git add -- <path> ...`. Never `git add -A`, `git add .`, or `git commit -a`.
+- Conventional Commits (`type(scope): summary`), short subject, terse body saying why.
+- No AI or tool attribution (`Co-Authored-By`, session trailers) in commits or MR descriptions.
+- Never pass `--no-verify` or `--no-gpg-sign`.
+- Never publish a release tag (`./scripts/release.sh`) without being asked.

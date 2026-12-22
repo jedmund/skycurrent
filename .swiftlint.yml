@@ -1,0 +1,85 @@
+# SwiftLint for SkyCurrent (macOS). Rules are documented in CONTRIBUTING.md.
+#
+# Errors and warnings fail CI (--strict). Pre-existing violations live in
+# .swiftlint-baseline.json and don't fail; when you fix one, regenerate the
+# baseline (`./scripts/lint.sh --update-baseline`) so the list only shrinks.
+
+included:
+  - macos/Sources
+  - macos/Tests
+excluded:
+  - macos/.build
+  - macos/.swiftpm
+  - build
+
+disabled_rules:
+  - todo                  # allowed while work is open; reviews catch strays
+  - trailing_comma        # multi-line literals keep trailing commas
+  - opening_brace         # SwiftUI trailing-closure layouts trip it
+  - nesting               # nested Severity/Hit helper types are fine
+
+opt_in_rules:
+  - closure_end_indentation
+  - contains_over_filter_count
+  - contains_over_first_not_nil
+  - empty_count
+  - empty_string
+  - first_where
+  - force_unwrapping
+  - implicitly_unwrapped_optional
+  - last_where
+  - redundant_nil_coalescing
+  - sorted_first_last
+  - toggle_bool
+  - unneeded_parentheses_in_closure_argument
+  - vertical_whitespace_closing_braces
+  - yoda_condition
+
+line_length:
+  warning: 140
+  error: 180
+  ignores_comments: true
+  ignores_urls: true
+
+file_length:
+  warning: 400
+  error: 600
+  ignore_comment_only_lines: true
+
+type_body_length:
+  warning: 250
+  error: 400
+
+function_body_length:
+  warning: 60
+  error: 110
+
+cyclomatic_complexity:
+  warning: 12
+  error: 20
+  ignores_case_statements: true
+
+identifier_name:
+  min_length: 1
+  max_length: 50
+
+type_name:
+  min_length: 2
+  max_length: 50
+
+large_tuple:
+  warning: 3
+  error: 4
+
+force_unwrapping: error
+force_cast: error
+force_try: error
+
+custom_rules:
+  unchecked_concurrency:
+    name: Unchecked concurrency
+    regex: '(@unchecked\s+Sendable|nonisolated\(unsafe\)|@preconcurrency)'
+    message: "Explain why it's safe, then add `// swiftlint:disable:next unchecked_concurrency`."
+    severity: error
+
+reporter: xcode

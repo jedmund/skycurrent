@@ -348,6 +348,9 @@ export function renderTable(actions: TableActions) {
       const ip = btn.dataset.favIp;
       if (ip) actions.onToggleFavorite(ip);
     });
+    btn.addEventListener('dblclick', (e) => {
+      e.stopPropagation();
+    });
   });
 
   tbody.querySelectorAll<HTMLTableRowElement>('tr[data-ip]').forEach((row) => {
@@ -365,5 +368,13 @@ export function renderTable(actions: TableActions) {
       const ip = row.dataset.ip;
       if (ip) openRowContextMenu(e.clientX, e.clientY, ip, actions);
     });
+  });
+}
+
+export function syncSelectedRow() {
+  const tbody = document.getElementById('pop-tbody');
+  if (!tbody) return;
+  tbody.querySelectorAll<HTMLTableRowElement>('tr[data-ip]').forEach((row) => {
+    row.classList.toggle('selected', row.dataset.ip === state.selectedIP);
   });
 }

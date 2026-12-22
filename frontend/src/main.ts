@@ -43,6 +43,7 @@ import {
   openAutoRefreshContextMenu,
   renderTable,
   renderTableHead,
+  syncSelectedRow,
   type TableActions,
 } from './table';
 import { applyWindowsAccentColor } from './theme';
@@ -241,7 +242,7 @@ async function selectRow(ip: string, openInspector = false) {
   }
   state.moreMenuOpen = false;
   state.launchMenuOpen = false;
-  renderTable(tableActions);
+  syncSelectedRow();
   renderInspector(inspectorActions);
 }
 

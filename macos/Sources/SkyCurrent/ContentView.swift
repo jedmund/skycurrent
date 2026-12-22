@@ -25,15 +25,22 @@ struct ContentView: View {
                 sortOrder: $store.sortOrder,
                 columnCustomization: $store.columnCustomization
             ) {
+                TableColumn("", value: \.sortFavoriteKey) { row in
+                    Button {
+                        store.toggleFavorite(row.ip)
+                    } label: {
+                        Image(systemName: row.isFavorite ? "star.fill" : "star")
+                            .font(.system(size: 12))
+                            .foregroundStyle(row.isFavorite ? Color.yellow : Color.secondary.opacity(0.42))
+                            .frame(maxWidth: .infinity, alignment: .center)
+                    }
+                    .buttonStyle(.plain)
+                    .help(row.isFavorite ? "Remove from Favorites" : "Add to Favorites")
+                }
+                .width(24)
+
                 TableColumn("Akamai Edge", value: \.ip) { row in
                     HStack(spacing: 7) {
-                        if row.isFavorite && store.columnCustomization[visibility: "favorite"] == .hidden {
-                            Image(systemName: "star.fill")
-                                .font(.caption2)
-                                .foregroundStyle(.yellow)
-                                .help("Favorite edge node")
-                        }
-
                         Text(row.ip)
                             .font(.system(.body, design: .monospaced))
                             .fontWeight(.medium)
@@ -64,21 +71,6 @@ struct ContentView: View {
                 .width(min: 165, ideal: 190)
                 .customizationID("ip")
                 .disabledCustomizationBehavior(.visibility)
-
-                TableColumn("★", value: \.sortFavoriteKey) { row in
-                    Button {
-                        store.toggleFavorite(row.ip)
-                    } label: {
-                        Image(systemName: row.isFavorite ? "star.fill" : "star")
-                            .font(.system(size: 12))
-                            .foregroundStyle(row.isFavorite ? Color.yellow : Color.secondary.opacity(0.42))
-                            .frame(maxWidth: .infinity, alignment: .center)
-                    }
-                    .buttonStyle(.plain)
-                    .help(row.isFavorite ? "Remove from Favorites" : "Add to Favorites")
-                }
-                .width(min: 28, ideal: 34, max: 48)
-                .customizationID("favorite")
 
                 TableColumn("Location", value: \.location) { row in
                     Text(row.location.isEmpty ? "—" : row.location)

@@ -28,7 +28,7 @@ final class SkyCurrentStore {
     var columnCustomization: TableColumnCustomization<ProbeResult> = TableColumnCustomization<ProbeResult>() {
         didSet {
             if let data = try? JSONEncoder().encode(columnCustomization) {
-                UserDefaults.standard.set(data, forKey: "tableColumnCustomization")
+                UserDefaults.standard.set(data, forKey: "tableColumnCustomizationV2")
             }
         }
     }
@@ -137,7 +137,7 @@ final class SkyCurrentStore {
         favoriteIPs = (UserDefaults.standard.stringArray(forKey: "favoriteIPs") ?? []).filter { ProbeEngine.isValidIPv4($0) }
         sortFavoritesFirst = UserDefaults.standard.bool(forKey: "sortFavoritesFirst")
         autoRefreshInterval = AutoRefreshInterval.loadSaved()
-        if let colData = UserDefaults.standard.data(forKey: "tableColumnCustomization"),
+        if let colData = UserDefaults.standard.data(forKey: "tableColumnCustomizationV2"),
            let decoded = try? JSONDecoder().decode(TableColumnCustomization<ProbeResult>.self, from: colData) {
             columnCustomization = decoded
         }

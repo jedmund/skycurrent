@@ -250,3 +250,10 @@ struct RouteHealthAlert: Equatable {
     let message: String
     let isHostsPin: Bool
 }
+
+enum BottomPillMode: Equatable {
+    case automatic
+    case browser(String)
+    case hostsPin
+    case systemDNS
+}

@@ -65,10 +65,9 @@ export function mountShell(actions: ShellActions) {
           </section>
 
           <footer class="status-strip">
-            <div class="verdict-chip">
+            <div class="verdict-chip" id="status-pill">
               <span class="verdict-text" id="verdict-line">Comparing Akamai edge routes to AWS Japan…</span>
             </div>
-            <div class="status-pills" id="status-pills"></div>
           </footer>
         </div>
 

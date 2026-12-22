@@ -2,6 +2,36 @@ import AppKit
 import Foundation
 
 extension SkyCurrentStore {
+    // MARK: - Bottom Pill Mode (Session-Only)
+
+    var availableBottomPillModes: [BottomPillMode] {
+        var modes = sortedActiveRoutes.map { BottomPillMode.browser($0.browser.id) }
+        if pinnedIP != nil {
+            modes.append(.hostsPin)
+        }
+        modes.append(.systemDNS)
+        return modes
+    }
+
+    var resolvedBottomPillMode: BottomPillMode {
+        let modes = availableBottomPillModes
+        if bottomPillMode != .automatic && modes.contains(bottomPillMode) {
+            return bottomPillMode
+        }
+        return modes.first ?? .systemDNS
+    }
+
+    func cycleBottomPillMode() {
+        let modes = availableBottomPillModes
+        guard modes.count > 1 else { return }
+        let current = resolvedBottomPillMode
+        if let idx = modes.firstIndex(of: current) {
+            bottomPillMode = modes[(idx + 1) % modes.count]
+        } else {
+            bottomPillMode = modes[0]
+        }
+    }
+
     // MARK: - Background Route Health Monitor
 
     func reconcileHealthMonitor() {

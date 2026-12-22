@@ -3,6 +3,15 @@ import Foundation
 extension SkyCurrentStore {
     // MARK: - Auto-Refresh
 
+    func setAutoRefreshInterval(_ interval: AutoRefreshInterval) {
+        autoRefreshInterval = interval
+        if interval == .off {
+            setStatus("Auto-refresh turned off", autoResetSeconds: 3)
+        } else {
+            setStatus("Auto-refresh set to \(interval.title.lowercased())", isPositive: true, autoResetSeconds: 3.5)
+        }
+    }
+
     func reconcileAutoRefreshTimer() {
         autoRefreshTask?.cancel()
         autoRefreshTask = nil

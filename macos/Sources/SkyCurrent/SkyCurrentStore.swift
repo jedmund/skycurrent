@@ -17,6 +17,7 @@ final class SkyCurrentStore {
     }
     var userPickedIP = false
     var filterMode: FilterMode = .all
+    var bottomPillMode: BottomPillMode = .automatic // Session-only; resets to connected method on launch
     var isInspectorPresented = false
     var isCenterToolbarVisible = true
     var isInspectorToolbarVisible = false
@@ -260,15 +261,6 @@ final class SkyCurrentStore {
         favoriteIPs.removeAll()
         syncFavoriteFlags()
         setStatus("Cleared all favorites", autoResetSeconds: 3.5)
-    }
-
-    func setAutoRefreshInterval(_ interval: AutoRefreshInterval) {
-        autoRefreshInterval = interval
-        if interval == .off {
-            setStatus("Auto-refresh turned off", autoResetSeconds: 3)
-        } else {
-            setStatus("Auto-refresh set to \(interval.title.lowercased())", isPositive: true, autoResetSeconds: 3.5)
-        }
     }
 
     var visibleResults: [ProbeResult] {

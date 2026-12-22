@@ -29,6 +29,7 @@ export interface AppState {
   sortKey: SortKey;
   sortAsc: boolean;
   filterMode: FilterMode;
+  bottomPillMode: string; // 'auto' | 'system' | 'hosts' | 'browser:<id>' (session-only)
   inspectorOpen: boolean;
   scanning: boolean;
   retestingIP: string | null;
@@ -104,6 +105,7 @@ export const state: AppState = {
   sortKey: 'originTtfbMs',
   sortAsc: true,
   filterMode: 'all',
+  bottomPillMode: 'auto',
   inspectorOpen: false,
   scanning: false,
   retestingIP: null,
@@ -176,4 +178,29 @@ export function getDefaultBrowser(): main.BrowserInfo | null {
   const browsers = state.env?.browsers ?? [];
   if (browsers.length === 0) return null;
   return browsers.find((b) => b.id === state.defaultBrowserId) ?? browsers[0];
+}
+
+export function getAvailableBottomPillModes(): string[] {
+  const modes = state.activeRoutes.map((r) => `browser:${r.browser.id}`);
+  if (state.env?.pinnedIp) {
+    modes.push('hosts');
+  }
+  modes.push('system');
+  return modes;
+}
+
+export function getResolvedBottomPillMode(): string {
+  const modes = getAvailableBottomPillModes();
+  if (state.bottomPillMode !== 'auto' && modes.includes(state.bottomPillMode)) {
+    return state.bottomPillMode;
+  }
+  return modes[0] ?? 'system';
+}
+
+export function cycleBottomPillMode() {
+  const modes = getAvailableBottomPillModes();
+  if (modes.length <= 1) return;
+  const current = getResolvedBottomPillMode();
+  const idx = modes.indexOf(current);
+  state.bottomPillMode = modes[idx >= 0 ? (idx + 1) % modes.length : 0];
 }

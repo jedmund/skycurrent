@@ -1,6 +1,13 @@
 import { ICONS, getBrowserIconUrl } from './icons';
 import { escapeHtml, fmtMs } from './ranking';
-import { getBestResult, getCurrentResult, state } from './state';
+import {
+  cycleBottomPillMode,
+  getAvailableBottomPillModes,
+  getBestResult,
+  getCurrentResult,
+  getResolvedBottomPillMode,
+  state,
+} from './state';
 import { AUTO_REFRESH_OPTIONS } from './types';
 
 export interface StatusStripActions {
@@ -65,104 +72,102 @@ export function renderProgress() {
 }
 
 export function renderStatusStrip(actions: StatusStripActions) {
+  const pill = document.getElementById('status-pill');
   const verdictEl = document.getElementById('verdict-line');
-  if (verdictEl) {
-    if (state.statusTone === 'bad' && state.statusText) {
-      verdictEl.innerHTML = `<span class="bad">${escapeHtml(state.statusText)}</span>`;
-    } else if (state.statusTone === 'good' && state.statusText) {
-      verdictEl.innerHTML = `<span class="good">${escapeHtml(state.statusText)}</span>`;
-    } else if (state.scanning && !getBestResult()) {
-      verdictEl.textContent =
-        state.progress.message || 'Measuring AWS Tokyo baseline and discovering Akamai PoPs…';
-    } else {
-      const baseMs = state.baseline?.ttfbMs ?? 0;
-      const current = getCurrentResult();
+  if (!pill || !verdictEl) return;
+
+  const modes = getAvailableBottomPillModes();
+  const mode = getResolvedBottomPillMode();
+  const canCycle = modes.length > 1;
+
+  pill.classList.remove('warning', 'critical', 'clickable');
+  pill.classList.toggle('clickable', canCycle);
+
+  if (state.statusTone === 'bad' && state.statusText) {
+    verdictEl.innerHTML = `<span class="bad">${escapeHtml(state.statusText)}</span>`;
+    pill.title = '';
+  } else if (state.statusTone === 'good' && state.statusText) {
+    verdictEl.innerHTML = `<span class="good">${escapeHtml(state.statusText)}</span>`;
+    pill.title = '';
+  } else if (state.scanning && !getBestResult()) {
+    verdictEl.textContent =
+      state.progress.message || 'Measuring AWS Tokyo baseline and discovering Akamai PoPs…';
+    pill.title = '';
+  } else if (mode.startsWith('browser:')) {
+    const browserId = mode.slice('browser:'.length);
+    const route = state.activeRoutes.find((r) => r.browser?.id === browserId);
+    if (route) {
+      const iconUrl = getBrowserIconUrl(route.browser);
+      const iconHtml = iconUrl
+        ? `<img class="row-browser-icon" src="${escapeHtml(iconUrl)}" alt="" />`
+        : '';
+      const res = state.results.find((r) => r.ip === route.ip);
       const best = getBestResult();
 
-      if (best && current && !current.error) {
-        const gain = current.originTtfbMs - best.originTtfbMs;
-        if (best.ip !== current.ip && gain >= 8) {
-          verdictEl.innerHTML = `<code>${escapeHtml(best.ip)}</code> is <span class="good">${gain.toFixed(0)} ms faster</span> than System DNS (${current.originTtfbMs.toFixed(0)} ms)`;
-        } else {
-          const over = baseMs > 0 ? current.originTtfbMs - baseMs : 0;
-          verdictEl.innerHTML = `System DNS <strong>${current.originTtfbMs.toFixed(0)} ms</strong> is <span class="good">already optimal</span>${baseMs > 0 ? ` (+${over.toFixed(0)} ms over Tokyo)` : ''}`;
-        }
-      } else if (best) {
-        verdictEl.innerHTML = `Fastest edge <code>${escapeHtml(best.ip)}</code> at <span class="good">${best.originTtfbMs.toFixed(1)} ms</span>`;
+      if (res?.error) {
+        pill.classList.add('critical');
+        verdictEl.innerHTML = `${iconHtml}<code>${escapeHtml(route.ip)}</code> is unreachable`;
+      } else if (res && best && best.ip !== route.ip && res.originTtfbMs - best.originTtfbMs >= 8) {
+        const diff = res.originTtfbMs - best.originTtfbMs;
+        if (diff >= 45) pill.classList.add('warning');
+        verdictEl.innerHTML = `${iconHtml}<code>${escapeHtml(route.ip)}</code> is <strong>${diff.toFixed(0)} ms slower</strong> than best`;
+      } else if (res && res.originTtfbMs > 0) {
+        verdictEl.innerHTML = `${iconHtml}<code>${escapeHtml(route.ip)}</code> (${res.originTtfbMs.toFixed(0)} ms) <span class="good">is optimal</span>`;
       } else {
-        verdictEl.textContent = state.statusText || 'Ready';
+        verdictEl.innerHTML = `${iconHtml}<code>${escapeHtml(route.ip)}</code>`;
       }
+      pill.title = `${route.browser.name} is routed to ${route.ip}${canCycle ? ' · Click to switch view' : ''}`;
     }
+  } else if (mode === 'hosts' && state.env?.pinnedIp) {
+    const pinned = state.env.pinnedIp;
+    const res = state.results.find((r) => r.ip === pinned);
+    const best = getBestResult();
+    if (res?.error) {
+      pill.classList.add('critical');
+      verdictEl.innerHTML = `<span>Pinned</span> <code>${escapeHtml(pinned)}</code> is unreachable <button class="pill-unpin-btn" id="status-unpin-btn" type="button">Unpin</button>`;
+    } else if (res && best && best.ip !== pinned && res.originTtfbMs - best.originTtfbMs >= 8) {
+      pill.classList.add('warning');
+      const diff = res.originTtfbMs - best.originTtfbMs;
+      verdictEl.innerHTML = `<span>Pinned</span> <code>${escapeHtml(pinned)}</code> · ${diff.toFixed(0)} ms slower than best <button class="pill-unpin-btn" id="status-unpin-btn" type="button">Unpin</button>`;
+    } else if (res && res.originTtfbMs > 0) {
+      pill.classList.add('warning');
+      verdictEl.innerHTML = `<span>Pinned</span> <code>${escapeHtml(pinned)}</code> (${res.originTtfbMs.toFixed(0)} ms) <button class="pill-unpin-btn" id="status-unpin-btn" type="button">Unpin</button>`;
+    } else {
+      pill.classList.add('warning');
+      verdictEl.innerHTML = `<span>Pinned</span> <code>${escapeHtml(pinned)}</code> <button class="pill-unpin-btn" id="status-unpin-btn" type="button">Unpin</button>`;
+    }
+    pill.title = `Pinned to ${pinned}${canCycle ? ' · Click to switch view' : ''}`;
+  } else {
+    const baseMs = state.baseline?.ttfbMs ?? 0;
+    const current = getCurrentResult();
+    const best = getBestResult();
+
+    if (best && current && !current.error) {
+      const gain = current.originTtfbMs - best.originTtfbMs;
+      if (best.ip !== current.ip && gain >= 8) {
+        verdictEl.innerHTML = `<code>${escapeHtml(best.ip)}</code> is <span class="good">${gain.toFixed(0)} ms faster</span> than System DNS (${current.originTtfbMs.toFixed(0)} ms)`;
+      } else {
+        const over = baseMs > 0 ? current.originTtfbMs - baseMs : 0;
+        verdictEl.innerHTML = `System DNS <strong>${current.originTtfbMs.toFixed(0)} ms</strong> is <span class="good">already optimal</span>${baseMs > 0 ? ` (+${over.toFixed(0)} ms over Tokyo)` : ''}`;
+      }
+    } else if (best) {
+      verdictEl.innerHTML = `Fastest edge <code>${escapeHtml(best.ip)}</code> at <span class="good">${best.originTtfbMs.toFixed(1)} ms</span>`;
+    } else {
+      verdictEl.textContent = state.statusText || 'Ready';
+    }
+    pill.title = canCycle ? 'Showing System DNS · Click to switch view' : '';
   }
 
-  const pillsEl = document.getElementById('status-pills');
-  if (!pillsEl) return;
+  pill.onclick = (e) => {
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('#status-unpin-btn')) return;
+    if (!canCycle) return;
+    cycleBottomPillMode();
+    renderStatusStrip(actions);
+  };
 
-  const chunks: string[] = [];
-
-  const primaryRoute =
-    (state.routeAlert && !state.routeAlert.isHostsPin
-      ? state.activeRoutes.find((r) => r.ip === state.routeAlert?.ip)
-      : undefined) ?? state.activeRoutes[0];
-
-  if (primaryRoute) {
-    const browserAlert =
-      state.routeAlert && !state.routeAlert.isHostsPin && state.routeAlert.ip === primaryRoute.ip
-        ? state.routeAlert
-        : null;
-    const iconUrl = getBrowserIconUrl(primaryRoute.browser);
-    const extra =
-      state.activeRoutes.length > 1
-        ? `<span class="extra-count">+${state.activeRoutes.length - 1}</span>`
-        : '';
-    const severityCls = browserAlert
-      ? browserAlert.severity === 'critical'
-        ? 'critical'
-        : 'warning'
-      : '';
-    const labelHtml = browserAlert
-      ? `<span>${escapeHtml(browserAlert.pillText || browserAlert.message)}</span>`
-      : `<code>${escapeHtml(primaryRoute.ip)}</code>`;
-    const tooltip = browserAlert
-      ? `${browserAlert.message} — click to inspect`
-      : `${primaryRoute.browser.name} is routed to ${primaryRoute.ip} — click to inspect`;
-
-    chunks.push(`
-      <button
-        class="route-pill ${severityCls}"
-        id="active-route-pill"
-        type="button"
-        title="${escapeHtml(tooltip)}"
-      >
-        ${iconUrl ? `<img class="row-browser-icon" src="${escapeHtml(iconUrl)}" alt="" />` : ''}
-        ${labelHtml}
-        ${extra}
-      </button>
-    `);
-  }
-
-  const pinned = state.env?.pinnedIp;
-  if (pinned) {
-    const pinAlert = state.routeAlert?.isHostsPin ? state.routeAlert : null;
-    const critCls = pinAlert?.severity === 'critical' ? 'critical' : '';
-    const pinLabel = pinAlert
-      ? `<span>${escapeHtml(pinAlert.pillText || pinAlert.message)}</span>`
-      : `<span>Pinned</span><code>${escapeHtml(pinned)}</code>`;
-    chunks.push(`
-      <span class="pin-pill ${critCls}" title="${escapeHtml(pinAlert?.message ?? `Pinned to ${pinned}`)}">
-        ${pinLabel}
-        <button id="status-unpin-btn" type="button">Unpin</button>
-      </span>
-    `);
-  }
-
-  pillsEl.innerHTML = chunks.join('');
-
-  document.getElementById('active-route-pill')?.addEventListener('click', () => {
-    if (primaryRoute) actions.onSelectRow(primaryRoute.ip, true);
-  });
-
-  document.getElementById('status-unpin-btn')?.addEventListener('click', () => {
+  document.getElementById('status-unpin-btn')?.addEventListener('click', (e) => {
+    e.stopPropagation();
     actions.onUnpin();
   });
 }

@@ -44,6 +44,16 @@ struct InspectorView: View {
 
                             Spacer()
 
+                            Button {
+                                store.toggleFavorite(sel.ip)
+                            } label: {
+                                Image(systemName: sel.isFavorite ? "star.fill" : "star")
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(sel.isFavorite ? Color.yellow : Color.secondary)
+                            }
+                            .buttonStyle(.plain)
+                            .help(sel.isFavorite ? "Remove from Favorites" : "Add to Favorites")
+
                             if isLive {
                                 HStack(spacing: 4) {
                                     Circle()
@@ -390,7 +400,7 @@ struct InspectorView: View {
 
         rows.append(("Subnet", "\(sel.subnetPrefix).0/24", true))
 
-        let dnsSources = sel.sources.filter { $0 != "Hosts Pin" && $0 != "Active Browser" && $0 != "Custom" }
+        let dnsSources = sel.sources.filter { $0 != "Hosts Pin" && $0 != "Active Browser" && $0 != "Custom" && $0 != "Favorite" }
         let dnsValue: String
         if !dnsSources.isEmpty {
             let formatted = dnsSources.prefix(3).map { name -> String in
@@ -401,7 +411,7 @@ struct InspectorView: View {
             }
             let suffix = dnsSources.count > 3 ? " +\(dnsSources.count - 3)" : ""
             dnsValue = formatted.joined(separator: ", ") + suffix
-        } else if sel.sources.contains("Active Browser") {
+        } else if sel.sources.contains("Active Browser") || sel.sources.contains("Favorite") {
             dnsValue = "Not in DNS scan"
         } else if sel.sources.contains("Custom") {
             dnsValue = "Custom"
@@ -411,6 +421,7 @@ struct InspectorView: View {
         rows.append(("DNS", dnsValue, false))
 
         var routeTags: [String] = []
+        if sel.isFavorite { routeTags.append("Favorite") }
         if sel.isCurrent { routeTags.append("System DNS") }
         if sel.isPinned {
             routeTags.append(store.pinnedAgeLabel ?? "Hosts Pin")

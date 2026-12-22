@@ -25,6 +25,30 @@ final class SkyCurrentStore {
     var sortOrder: [KeyPathComparator<ProbeResult>] = [
         KeyPathComparator(\ProbeResult.sortOriginKey, order: .forward)
     ]
+    var columnCustomization: TableColumnCustomization<ProbeResult> = TableColumnCustomization<ProbeResult>() {
+        didSet {
+            if let data = try? JSONEncoder().encode(columnCustomization) {
+                UserDefaults.standard.set(data, forKey: "tableColumnCustomization")
+            }
+        }
+    }
+    var favoriteIPs: [String] = [] {
+        didSet {
+            UserDefaults.standard.set(favoriteIPs, forKey: "favoriteIPs")
+        }
+    }
+    var sortFavoritesFirst: Bool = false {
+        didSet {
+            UserDefaults.standard.set(sortFavoritesFirst, forKey: "sortFavoritesFirst")
+        }
+    }
+    var autoRefreshInterval: AutoRefreshInterval = .off {
+        didSet {
+            guard autoRefreshInterval != oldValue else { return }
+            UserDefaults.standard.set(autoRefreshInterval.rawValue, forKey: AutoRefreshInterval.userDefaultsKey)
+            reconcileAutoRefreshTimer()
+        }
+    }
 
     var browsers: [BrowserApp] = []
     var defaultBrowserID: String = "" {
@@ -100,6 +124,7 @@ final class SkyCurrentStore {
     private var scanTask: Task<Void, Never>?
     private var liveTask: Task<Void, Never>?
     private var healthTask: Task<Void, Never>?
+    private var autoRefreshTask: Task<Void, Never>?
     private var statusResetTask: Task<Void, Never>?
     private var workspaceObserver: NSObjectProtocol?
     private var didKickOffInitialScan = false
@@ -109,6 +134,13 @@ final class SkyCurrentStore {
         displayMode = AppDisplayMode.loadSaved()
         hideUnsupportedFlagBanner = UserDefaults.standard.bool(forKey: "hideUnsupportedFlagBanner")
         customIPs = (UserDefaults.standard.stringArray(forKey: "customIPs") ?? []).filter { ProbeEngine.isValidIPv4($0) }
+        favoriteIPs = (UserDefaults.standard.stringArray(forKey: "favoriteIPs") ?? []).filter { ProbeEngine.isValidIPv4($0) }
+        sortFavoritesFirst = UserDefaults.standard.bool(forKey: "sortFavoritesFirst")
+        autoRefreshInterval = AutoRefreshInterval.loadSaved()
+        if let colData = UserDefaults.standard.data(forKey: "tableColumnCustomization"),
+           let decoded = try? JSONDecoder().decode(TableColumnCustomization<ProbeResult>.self, from: colData) {
+            columnCustomization = decoded
+        }
         refreshLaunchAtLoginState()
 
         let detected = SystemIntegration.detectBrowsers()
@@ -164,6 +196,7 @@ final class SkyCurrentStore {
         }
 
         reconcileHealthMonitor()
+        reconcileAutoRefreshTimer()
     }
 
     // MARK: - Derived State
@@ -207,8 +240,68 @@ final class SkyCurrentStore {
         return results.first(where: { $0.ip == selectedIP })
     }
 
+    func isFavorite(_ ip: String) -> Bool {
+        favoriteIPs.contains(ip)
+    }
+
+    func toggleFavorite(_ ip: String) {
+        if let idx = favoriteIPs.firstIndex(of: ip) {
+            favoriteIPs.remove(at: idx)
+            setStatus("Removed \(ip) from favorites", autoResetSeconds: 3)
+        } else if ProbeEngine.isValidIPv4(ip) {
+            favoriteIPs.append(ip)
+            setStatus("Added \(ip) to favorites", isPositive: true, autoResetSeconds: 3)
+        }
+        syncFavoriteFlags()
+    }
+
+    func clearFavorites() {
+        guard !favoriteIPs.isEmpty else { return }
+        favoriteIPs.removeAll()
+        syncFavoriteFlags()
+        setStatus("Cleared all favorites", autoResetSeconds: 3.5)
+    }
+
+    func setAutoRefreshInterval(_ interval: AutoRefreshInterval) {
+        autoRefreshInterval = interval
+        if interval == .off {
+            setStatus("Auto-refresh turned off", autoResetSeconds: 3)
+        } else {
+            setStatus("Auto-refresh set to \(interval.title.lowercased())", isPositive: true, autoResetSeconds: 3.5)
+        }
+    }
+
+    func reconcileAutoRefreshTimer() {
+        autoRefreshTask?.cancel()
+        autoRefreshTask = nil
+        let seconds = autoRefreshInterval.rawValue
+        guard seconds > 0 else { return }
+
+        autoRefreshTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(seconds))
+                if Task.isCancelled { break }
+                guard let self else { break }
+                if !self.isScanning && !self.isLiveActive {
+                    self.startScan()
+                }
+            }
+        }
+    }
+
     var visibleResults: [ProbeResult] {
-        let sorted = results.sorted(using: sortOrder)
+        var effectiveOrder = sortOrder
+        effectiveOrder.append(KeyPathComparator(\ProbeResult.sortOriginKey, order: .forward))
+
+        let sorted: [ProbeResult]
+        if sortFavoritesFirst {
+            let favs = results.filter(\.isFavorite).sorted(using: effectiveOrder)
+            let rest = results.filter { !$0.isFavorite }.sorted(using: effectiveOrder)
+            sorted = favs + rest
+        } else {
+            sorted = results.sorted(using: effectiveOrder)
+        }
+
         if filterMode == .all {
             return sorted
         }
@@ -216,7 +309,7 @@ final class SkyCurrentStore {
         var filtered: [ProbeResult] = []
         for item in sorted {
             let prefix = item.subnetPrefix
-            if !seen.contains(prefix) || item.ip == pinnedIP || !activeBrowsers(for: item.ip).isEmpty {
+            if !seen.contains(prefix) || item.ip == pinnedIP || item.isFavorite || !activeBrowsers(for: item.ip).isEmpty {
                 seen.insert(prefix)
                 filtered.append(item)
             }
@@ -530,13 +623,15 @@ final class SkyCurrentStore {
         }
         let activeIPs = Array(Set(activeBrowserRoutes.values.map(\.ip)))
         let customSnapshot = customIPs
+        let favoriteSnapshot = favoriteIPs
 
         scanTask = Task {
             async let baselineTask = ProbeEngine.probeAWSBaseline()
             async let discoveryTask = ProbeEngine.discoverCandidates(
                 pinnedIP: pinned,
                 customIPs: customSnapshot,
-                activeBrowserIPs: activeIPs
+                activeBrowserIPs: activeIPs,
+                favoriteIPs: favoriteSnapshot
             )
 
             let (baseRes, (candidates, _)) = await (baselineTask, discoveryTask)
@@ -590,6 +685,7 @@ final class SkyCurrentStore {
             }
             self.evaluateScannedRouteHealth()
             self.reconcileHealthMonitor()
+            self.reconcileAutoRefreshTimer()
             self.setStatus("Scanned \(self.results.count) Akamai PoPs at \(self.scannedAtText)")
         }
     }
@@ -872,6 +968,7 @@ final class SkyCurrentStore {
     private func upsertResult(_ res: ProbeResult) {
         var copy = res
         copy.isPinned = (copy.ip == pinnedIP)
+        copy.isFavorite = isFavorite(copy.ip)
         if let loc = locationCache[copy.ip], !loc.isEmpty {
             copy.location = loc
         }
@@ -885,6 +982,12 @@ final class SkyCurrentStore {
     private func syncPinnedFlags() {
         for idx in results.indices {
             results[idx].isPinned = (results[idx].ip == pinnedIP)
+        }
+    }
+
+    private func syncFavoriteFlags() {
+        for idx in results.indices {
+            results[idx].isFavorite = isFavorite(results[idx].ip)
         }
     }
 

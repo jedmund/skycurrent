@@ -6,6 +6,8 @@ export function AddAndTestIP(arg1:string):Promise<main.ProbeResult>;
 
 export function ClearBrowserOverride(arg1:string):Promise<string>;
 
+export function ClearFavoriteIPs():Promise<Array<string>>;
+
 export function GetActiveBrowserRoutes():Promise<Array<main.ActiveBrowserRoute>>;
 
 export function GetEnvironment():Promise<main.EnvironmentInfo>;
@@ -24,6 +26,8 @@ export function RetestIP(arg1:string,arg2:Array<string>,arg3:boolean):Promise<ma
 
 export function RunScan():Promise<main.ScanSummary>;
 
+export function SetAutoRefreshInterval(arg1:number):Promise<void>;
+
 export function SetDefaultBrowser(arg1:string):Promise<void>;
 
 export function SetHideFlagBanner(arg1:boolean):Promise<void>;
@@ -33,5 +37,7 @@ export function SetLaunchAtLogin(arg1:boolean):Promise<void>;
 export function StartLiveMonitor(arg1:string):Promise<void>;
 
 export function StopLiveMonitor():Promise<void>;
+
+export function ToggleFavoriteIP(arg1:string):Promise<Array<string>>;
 
 export function UnpinIP():Promise<string>;

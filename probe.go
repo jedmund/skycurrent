@@ -174,7 +174,7 @@ func querySystemDNS(ctx context.Context, host string) ([]string, error) {
 	return ips, nil
 }
 
-func discoverCandidates(ctx context.Context, pinnedIP string, customIPs []string, activeBrowserIPs []string) ([]Candidate, []string) {
+func discoverCandidates(ctx context.Context, pinnedIP string, customIPs []string, activeBrowserIPs []string, favoriteIPs []string) ([]Candidate, []string) {
 	type discoveryHit struct {
 		source    string
 		ips       []string
@@ -301,6 +301,17 @@ func discoverCandidates(ctx context.Context, pinnedIP string, customIPs []string
 		}
 	}
 
+	for _, fip := range favoriteIPs {
+		fip = strings.TrimSpace(fip)
+		if ip := net.ParseIP(fip); ip != nil && ip.To4() != nil {
+			clean := ip.To4().String()
+			if _, exists := byIP[clean]; !exists {
+				ensure(clean)
+				addSource(clean, "Favorite")
+			}
+		}
+	}
+
 	candidates := make([]Candidate, 0, len(byIP))
 	for _, c := range byIP {
 		sortSources(c.Sources)
@@ -329,12 +340,16 @@ func sortSources(sources []string) {
 			return 0
 		case s == "Hosts Pin":
 			return 1
-		case s == "Custom":
+		case s == "Active Browser":
 			return 2
-		case !strings.HasPrefix(s, "DoH "):
+		case s == "Favorite":
 			return 3
-		default:
+		case s == "Custom":
 			return 4
+		case !strings.HasPrefix(s, "DoH "):
+			return 5
+		default:
+			return 6
 		}
 	}
 	sort.Slice(sources, func(i, j int) bool {

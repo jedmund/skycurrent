@@ -55,7 +55,7 @@ func TestLiveDiscoveryAndBaseline(t *testing.T) {
 		t.Fatalf("expected positive baseline TTFB, got %+v", baseline)
 	}
 
-	cands, currentIPs := discoverCandidates(ctx, "", nil, nil)
+	cands, currentIPs := discoverCandidates(ctx, "", nil, nil, nil)
 	if len(cands) == 0 {
 		t.Fatalf("expected at least one discovered Akamai edge candidate")
 	}

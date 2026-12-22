@@ -13,6 +13,15 @@ struct SettingsView: View {
                 }
                 .pickerStyle(.menu)
 
+                Picker("Auto-Refresh PoPs", selection: $store.autoRefreshInterval) {
+                    ForEach(AutoRefreshInterval.allCases) { interval in
+                        Text(interval.title).tag(interval)
+                    }
+                }
+                .pickerStyle(.menu)
+
+                Toggle("Show Favorites First", isOn: $store.sortFavoritesFirst)
+
                 Toggle("Launch at Login", isOn: Binding(
                     get: { store.launchAtLogin },
                     set: { store.setLaunchAtLogin($0) }
@@ -90,6 +99,42 @@ struct SettingsView: View {
                         }
                     }
                 }
+            }
+
+            Section {
+                if store.favoriteIPs.isEmpty {
+                    Text("No favorite edge nodes. Click the star next to any PoP to keep it in the list.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(store.favoriteIPs, id: \.self) { ip in
+                        HStack {
+                            Image(systemName: "star.fill")
+                                .font(.caption)
+                                .foregroundStyle(.yellow)
+                            Text(ip)
+                                .font(.system(.callout, design: .monospaced))
+                                .textSelection(.enabled)
+                            Spacer()
+                            Button(role: .destructive) {
+                                store.toggleFavorite(ip)
+                            } label: {
+                                Image(systemName: "trash")
+                                    .font(.caption)
+                            }
+                            .buttonStyle(.borderless)
+                            .help("Remove \(ip) from favorites")
+                        }
+                    }
+
+                    HStack {
+                        Spacer()
+                        Button("Clear All Favorites", role: .destructive) {
+                            store.clearFavorites()
+                        }
+                    }
+                }
+            } header: {
+                Text("Favorites")
             }
 
             if !store.customIPs.isEmpty {

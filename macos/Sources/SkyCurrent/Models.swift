@@ -54,6 +54,49 @@ enum AppDisplayMode: String, CaseIterable, Identifiable {
     }
 }
 
+enum AutoRefreshInterval: Int, CaseIterable, Identifiable {
+    case off = 0
+    case oneMinute = 60
+    case twoMinutes = 120
+    case fiveMinutes = 300
+    case tenMinutes = 600
+    case fifteenMinutes = 900
+    case thirtyMinutes = 1800
+
+    static let userDefaultsKey = "autoRefreshIntervalSeconds"
+
+    var id: Int { rawValue }
+
+    var title: String {
+        switch self {
+        case .off: return "Off"
+        case .oneMinute: return "Every 1 minute"
+        case .twoMinutes: return "Every 2 minutes"
+        case .fiveMinutes: return "Every 5 minutes"
+        case .tenMinutes: return "Every 10 minutes"
+        case .fifteenMinutes: return "Every 15 minutes"
+        case .thirtyMinutes: return "Every 30 minutes"
+        }
+    }
+
+    var shortLabel: String? {
+        switch self {
+        case .off: return nil
+        case .oneMinute: return "1m"
+        case .twoMinutes: return "2m"
+        case .fiveMinutes: return "5m"
+        case .tenMinutes: return "10m"
+        case .fifteenMinutes: return "15m"
+        case .thirtyMinutes: return "30m"
+        }
+    }
+
+    static func loadSaved() -> AutoRefreshInterval {
+        let saved = UserDefaults.standard.integer(forKey: userDefaultsKey)
+        return AutoRefreshInterval(rawValue: saved) ?? .off
+    }
+}
+
 struct ResolverMeta: Sendable {
     let address: String
     let dohFriendly: Bool
@@ -113,6 +156,7 @@ struct ProbeResult: Identifiable, Sendable, Equatable {
     let sources: [String]
     let isCurrent: Bool
     var isPinned: Bool
+    var isFavorite: Bool = false
     var location: String = ""
     let edgePingMs: Double
     let tlsMs: Double
@@ -141,6 +185,10 @@ struct ProbeResult: Identifiable, Sendable, Equatable {
         let two = "\(list[0]), \(list[1])"
         if list.count == 2 && two.count <= 18 { return two }
         return "\(list[0]) +\(list.count - 1)"
+    }
+
+    var sortFavoriteKey: Int {
+        isFavorite ? 0 : 1
     }
 
     var sortOriginKey: Double {

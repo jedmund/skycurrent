@@ -10,6 +10,10 @@ export function ClearBrowserOverride(arg1) {
   return window['go']['main']['App']['ClearBrowserOverride'](arg1);
 }
 
+export function ClearFavoriteIPs() {
+  return window['go']['main']['App']['ClearFavoriteIPs']();
+}
+
 export function GetActiveBrowserRoutes() {
   return window['go']['main']['App']['GetActiveBrowserRoutes']();
 }
@@ -46,6 +50,10 @@ export function RunScan() {
   return window['go']['main']['App']['RunScan']();
 }
 
+export function SetAutoRefreshInterval(arg1) {
+  return window['go']['main']['App']['SetAutoRefreshInterval'](arg1);
+}
+
 export function SetDefaultBrowser(arg1) {
   return window['go']['main']['App']['SetDefaultBrowser'](arg1);
 }
@@ -64,6 +72,10 @@ export function StartLiveMonitor(arg1) {
 
 export function StopLiveMonitor() {
   return window['go']['main']['App']['StopLiveMonitor']();
+}
+
+export function ToggleFavoriteIP(arg1) {
+  return window['go']['main']['App']['ToggleFavoriteIP'](arg1);
 }
 
 export function UnpinIP() {

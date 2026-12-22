@@ -8,6 +8,7 @@ import chromiumSvg from './assets/browsers/chromium.svg';
 import {
   AddAndTestIP,
   ClearBrowserOverride,
+  ClearFavoriteIPs,
   GetEnvironment,
   GetLaunchFlag,
   LaunchBrowser,
@@ -16,11 +17,13 @@ import {
   RemoveCustomIP,
   RetestIP,
   RunScan,
+  SetAutoRefreshInterval,
   SetDefaultBrowser,
   SetHideFlagBanner,
   SetLaunchAtLogin,
   StartLiveMonitor,
   StopLiveMonitor,
+  ToggleFavoriteIP,
   UnpinIP,
 } from '../wailsjs/go/main/App';
 import { main } from '../wailsjs/go/models';
@@ -42,8 +45,76 @@ interface LiveSample {
   error?: string;
 }
 
-type SortKey = 'originTtfbMs' | 'edgePingMs' | 'delta';
+type SortKey = 'ip' | 'favorite' | 'location' | 'resolver' | 'edgePingMs' | 'originTtfbMs' | 'delta';
 type FilterMode = 'all' | 'clusters';
+type ColumnId = 'ip' | 'favorite' | 'location' | 'resolver' | 'edge' | 'originTtfb' | 'vsTokyo';
+
+interface ColumnDef {
+  id: ColumnId;
+  label: string;
+  headerText: string;
+  sortKey: SortKey;
+  alwaysVisible?: boolean;
+  align?: 'left' | 'center' | 'right';
+  width: string;
+}
+
+const TABLE_COLUMNS: ColumnDef[] = [
+  { id: 'ip', label: 'Akamai Edge', headerText: 'Akamai Edge', sortKey: 'ip', alwaysVisible: true, align: 'left', width: '25%' },
+  { id: 'favorite', label: 'Favorite', headerText: '★', sortKey: 'favorite', align: 'center', width: '40px' },
+  { id: 'location', label: 'Location', headerText: 'Location', sortKey: 'location', align: 'left', width: '16%' },
+  { id: 'resolver', label: 'Resolver', headerText: 'Resolver', sortKey: 'resolver', align: 'left', width: '16%' },
+  { id: 'edge', label: 'Edge', headerText: 'Edge', sortKey: 'edgePingMs', align: 'right', width: '11%' },
+  { id: 'originTtfb', label: 'Origin TTFB', headerText: 'Origin TTFB', sortKey: 'originTtfbMs', align: 'right', width: '14%' },
+  { id: 'vsTokyo', label: 'vs Tokyo', headerText: 'vs Tokyo', sortKey: 'delta', align: 'right', width: '13%' },
+];
+
+const AUTO_REFRESH_OPTIONS: { seconds: number; label: string; short: string | null }[] = [
+  { seconds: 0, label: 'Off', short: null },
+  { seconds: 60, label: 'Every 1 minute', short: '1m' },
+  { seconds: 120, label: 'Every 2 minutes', short: '2m' },
+  { seconds: 300, label: 'Every 5 minutes', short: '5m' },
+  { seconds: 600, label: 'Every 10 minutes', short: '10m' },
+  { seconds: 900, label: 'Every 15 minutes', short: '15m' },
+  { seconds: 1800, label: 'Every 30 minutes', short: '30m' },
+];
+
+function loadHiddenColumns(): ColumnId[] {
+  try {
+    const raw = localStorage.getItem('skycurrent.hiddenColumns');
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const valid = new Set(TABLE_COLUMNS.filter((c) => !c.alwaysVisible).map((c) => c.id));
+    return parsed.filter((id): id is ColumnId => typeof id === 'string' && valid.has(id as ColumnId));
+  } catch {
+    return [];
+  }
+}
+
+function saveHiddenColumns(cols: ColumnId[]) {
+  try {
+    localStorage.setItem('skycurrent.hiddenColumns', JSON.stringify(cols));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function loadSortFavoritesFirst(): boolean {
+  try {
+    return localStorage.getItem('skycurrent.sortFavoritesFirst') === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function saveSortFavoritesFirst(val: boolean) {
+  try {
+    localStorage.setItem('skycurrent.sortFavoritesFirst', val ? 'true' : 'false');
+  } catch {
+    // ignore
+  }
+}
 
 interface AppState {
   env: main.EnvironmentInfo | null;
@@ -52,6 +123,10 @@ interface AppState {
   activeRoutes: main.ActiveBrowserRoute[];
   routeAlert: main.RouteHealthAlert | null;
   customIPs: string[];
+  favoriteIPs: string[];
+  sortFavoritesFirst: boolean;
+  autoRefreshSeconds: number;
+  hiddenColumns: ColumnId[];
   hideFlagBanner: boolean;
   launchAtLogin: boolean;
   selectedIP: string | null;
@@ -122,6 +197,9 @@ const ICONS = {
   warn: `<svg class="ico" viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
   trash: `<svg class="ico" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>`,
   reset: `<svg class="ico" viewBox="0 0 24 24"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>`,
+  star: `<svg class="ico" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`,
+  starFilled: `<svg class="ico" viewBox="0 0 24 24"><polygon fill="currentColor" points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`,
+  check: `<svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>`,
 };
 
 const state: AppState = {
@@ -131,6 +209,10 @@ const state: AppState = {
   activeRoutes: [],
   routeAlert: null,
   customIPs: [],
+  favoriteIPs: [],
+  sortFavoritesFirst: loadSortFavoritesFirst(),
+  autoRefreshSeconds: 0,
+  hiddenColumns: loadHiddenColumns(),
   hideFlagBanner: false,
   launchAtLogin: false,
   selectedIP: null,
@@ -263,21 +345,81 @@ function subnetPrefix(ip: string): string {
   return parts.length === 4 ? `${parts[0]}.${parts[1]}.${parts[2]}` : ip;
 }
 
+function isFavoriteIP(ip: string): boolean {
+  return state.favoriteIPs.includes(ip);
+}
+
+function isColumnVisible(id: ColumnId): boolean {
+  if (id === 'ip') return true;
+  return !state.hiddenColumns.includes(id);
+}
+
+function getVisibleColumns(): ColumnDef[] {
+  return TABLE_COLUMNS.filter((c) => isColumnVisible(c.id));
+}
+
+function primaryResolverLabel(r: main.ProbeResult): string {
+  const sources = (r.sources ?? []).filter((s) => !s.startsWith('DoH '));
+  const displaySources = sources.length > 0 ? sources : (r.sources ?? []);
+  if (displaySources.length === 0) return '—';
+  if (displaySources.length === 1) return displaySources[0];
+  const two = `${displaySources[0]}, ${displaySources[1]}`;
+  return two.length <= 18 && displaySources.length === 2
+    ? two
+    : `${displaySources[0]} +${displaySources.length - 1}`;
+}
+
 function sortByMetric(list: main.ProbeResult[]): main.ProbeResult[] {
   const baseMs = state.baseline?.ttfbMs ?? 0;
-  const valFor = (r: main.ProbeResult): number => {
-    if (state.sortKey === 'edgePingMs') return r.edgePingMs;
-    if (state.sortKey === 'delta') return baseMs > 0 ? r.originTtfbMs - baseMs : r.originTtfbMs;
-    return r.originTtfbMs;
-  };
 
-  return [...list].sort((a, b) => {
+  const cmpMetric = (a: main.ProbeResult, b: main.ProbeResult): number => {
+    if (state.sortKey === 'favorite') {
+      const favA = isFavoriteIP(a.ip) ? 0 : 1;
+      const favB = isFavoriteIP(b.ip) ? 0 : 1;
+      if (favA !== favB) return state.sortAsc ? favA - favB : favB - favA;
+      const errA = Boolean(a.error);
+      const errB = Boolean(b.error);
+      if (errA !== errB) return errA ? 1 : -1;
+      return a.originTtfbMs - b.originTtfbMs;
+    }
+
+    if (state.sortKey === 'ip') {
+      const diff = a.ip.localeCompare(b.ip);
+      return state.sortAsc ? diff : -diff;
+    }
+
+    if (state.sortKey === 'location') {
+      const diff = (a.location || 'zzz').localeCompare(b.location || 'zzz');
+      if (diff !== 0) return state.sortAsc ? diff : -diff;
+      return a.originTtfbMs - b.originTtfbMs;
+    }
+
+    if (state.sortKey === 'resolver') {
+      const diff = primaryResolverLabel(a).localeCompare(primaryResolverLabel(b));
+      if (diff !== 0) return state.sortAsc ? diff : -diff;
+      return a.originTtfbMs - b.originTtfbMs;
+    }
+
     const errA = Boolean(a.error);
     const errB = Boolean(b.error);
     if (errA !== errB) return errA ? 1 : -1;
+    const valFor = (r: main.ProbeResult): number => {
+      if (state.sortKey === 'edgePingMs') return r.edgePingMs;
+      if (state.sortKey === 'delta') return baseMs > 0 ? r.originTtfbMs - baseMs : r.originTtfbMs;
+      return r.originTtfbMs;
+    };
     const diff = valFor(a) - valFor(b);
     if (diff !== 0) return state.sortAsc ? diff : -diff;
     return a.originTtfbMs - b.originTtfbMs;
+  };
+
+  return [...list].sort((a, b) => {
+    if (state.sortFavoritesFirst && state.sortKey !== 'favorite') {
+      const favA = isFavoriteIP(a.ip) ? 0 : 1;
+      const favB = isFavoriteIP(b.ip) ? 0 : 1;
+      if (favA !== favB) return favA - favB;
+    }
+    return cmpMetric(a, b);
   });
 }
 
@@ -290,7 +432,12 @@ function getVisibleResults(): main.ProbeResult[] {
   const kept: main.ProbeResult[] = [];
   for (const r of sorted) {
     const key = subnetPrefix(r.ip);
-    if (!seen.has(key) || r.ip === pinnedIP || activeBrowsersForIP(r.ip).length > 0) {
+    if (
+      !seen.has(key) ||
+      r.ip === pinnedIP ||
+      isFavoriteIP(r.ip) ||
+      activeBrowsersForIP(r.ip).length > 0
+    ) {
       seen.add(key);
       kept.push(r);
     }
@@ -352,7 +499,7 @@ function renderDetailsCard(sel: main.ProbeResult): string {
   rows.push({ label: 'Subnet', value: `${subnetPrefix(sel.ip)}.0/24`, mono: true });
 
   const dnsSources = (sel.sources ?? []).filter(
-    (s) => s !== 'Hosts Pin' && s !== 'Active Browser' && s !== 'Custom'
+    (s) => s !== 'Hosts Pin' && s !== 'Active Browser' && s !== 'Custom' && s !== 'Favorite'
   );
   let dnsValue = '—';
   if (dnsSources.length > 0) {
@@ -362,7 +509,10 @@ function renderDetailsCard(sel: main.ProbeResult): string {
     });
     const extra = dnsSources.length > 3 ? ` +${dnsSources.length - 3}` : '';
     dnsValue = formatted.join(', ') + extra;
-  } else if ((sel.sources ?? []).includes('Active Browser')) {
+  } else if (
+    (sel.sources ?? []).includes('Active Browser') ||
+    (sel.sources ?? []).includes('Favorite')
+  ) {
     dnsValue = 'Not in DNS scan';
   } else if ((sel.sources ?? []).includes('Custom')) {
     dnsValue = 'Custom';
@@ -370,6 +520,7 @@ function renderDetailsCard(sel: main.ProbeResult): string {
   rows.push({ label: 'DNS', value: dnsValue });
 
   const activeTags: string[] = [];
+  if (isFavoriteIP(sel.ip)) activeTags.push('Favorite');
   if (sel.isCurrent) activeTags.push('System DNS');
   if (state.env?.pinnedIp === sel.ip) activeTags.push('Hosts Pin');
   const activeNames = activeBrowsersForIP(sel.ip).map((b) => b.name);
@@ -576,14 +727,7 @@ function mountShell() {
             <div class="scan-progress"><div class="scan-progress-fill" id="scan-progress-fill"></div></div>
             <div class="table-scroll">
               <table class="fluent-table">
-                <colgroup>
-                  <col style="width: 26%" />
-                  <col style="width: 17%" />
-                  <col style="width: 17%" />
-                  <col style="width: 12%" />
-                  <col style="width: 14%" />
-                  <col style="width: 14%" />
-                </colgroup>
+                <colgroup id="table-colgroup"></colgroup>
                 <thead id="table-head"></thead>
                 <tbody id="pop-tbody"></tbody>
               </table>
@@ -634,10 +778,19 @@ function mountShell() {
         </div>
       </div>
     </div>
+
+    <!-- Floating Context Menu (columns, refresh auto-interval, row actions) -->
+    <div class="ctx-menu" id="ctx-menu" role="menu"></div>
   `;
 
   document.getElementById('scan-btn')?.addEventListener('click', () => {
     void triggerScan();
+  });
+
+  document.getElementById('scan-btn')?.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    openAutoRefreshContextMenu(e.clientX, e.clientY);
   });
 
   document.getElementById('custom-ip-btn')?.addEventListener('click', () => {
@@ -689,9 +842,12 @@ function mountShell() {
     if (e.target === e.currentTarget) closeSettingsDialog();
   });
 
-  // Close flyouts when clicking outside
+  // Close flyouts & context menus when clicking outside
   document.addEventListener('click', (e) => {
     const target = e.target as HTMLElement | null;
+    if (!target?.closest('#ctx-menu')) {
+      closeContextMenu();
+    }
     if (state.moreMenuOpen && !target?.closest('#more-menu-wrap')) {
       state.moreMenuOpen = false;
       document.getElementById('more-flyout')?.classList.remove('open');
@@ -701,6 +857,9 @@ function mountShell() {
       document.getElementById('launch-flyout')?.classList.remove('open');
     }
   });
+
+  window.addEventListener('blur', () => closeContextMenu());
+  window.addEventListener('resize', () => closeContextMenu());
 
   window.addEventListener('keydown', (e) => {
     const isMod = state.env?.platform === 'darwin' ? e.metaKey : e.ctrlKey;
@@ -885,6 +1044,10 @@ function renderCommandBar() {
   const scanBtn = document.getElementById('scan-btn') as HTMLButtonElement | null;
   if (scanBtn) {
     scanBtn.disabled = state.scanning;
+    const autoOpt = AUTO_REFRESH_OPTIONS.find((o) => o.seconds === state.autoRefreshSeconds);
+    scanBtn.title = autoOpt?.short
+      ? `Scan Akamai PoPs (Ctrl+R) · Auto-refresh every ${autoOpt.short} · Right-click to change`
+      : 'Scan Akamai PoPs (Ctrl+R) · Right-click for auto-refresh';
     scanBtn.innerHTML = state.scanning
       ? `<span class="spinner"></span><span>Scanning</span>`
       : `${ICONS.refresh}<span>Scan</span>`;
@@ -919,9 +1082,222 @@ function renderProgress() {
   }
 }
 
+interface ContextMenuItem {
+  type?: 'item' | 'separator' | 'header';
+  label?: string;
+  checked?: boolean;
+  disabled?: boolean;
+  danger?: boolean;
+  onSelect?: () => void;
+}
+
+function closeContextMenu() {
+  const menu = document.getElementById('ctx-menu');
+  if (menu) {
+    menu.classList.remove('open');
+    menu.innerHTML = '';
+  }
+}
+
+function showContextMenu(x: number, y: number, items: ContextMenuItem[]) {
+  const menu = document.getElementById('ctx-menu');
+  if (!menu) return;
+
+  state.moreMenuOpen = false;
+  state.launchMenuOpen = false;
+  document.getElementById('more-flyout')?.classList.remove('open');
+  document.getElementById('launch-flyout')?.classList.remove('open');
+
+  menu.innerHTML = items
+    .map((item, idx) => {
+      if (item.type === 'separator') return `<div class="flyout-sep"></div>`;
+      if (item.type === 'header') {
+        return `<div class="ctx-menu-header">${escapeHtml(item.label ?? '')}</div>`;
+      }
+      return `
+        <button
+          class="flyout-item ${item.danger ? 'danger' : ''}"
+          data-ctx-idx="${idx}"
+          type="button"
+          role="menuitem"
+          ${item.disabled ? 'disabled' : ''}
+        >
+          <span class="ctx-check">${item.checked ? ICONS.check : ''}</span>
+          <span>${escapeHtml(item.label ?? '')}</span>
+        </button>
+      `;
+    })
+    .join('');
+
+  menu.classList.add('open');
+
+  // Keep menu inside viewport bounds
+  const rect = menu.getBoundingClientRect();
+  const maxX = Math.max(8, window.innerWidth - rect.width - 8);
+  const maxY = Math.max(8, window.innerHeight - rect.height - 8);
+  menu.style.left = `${Math.min(x, maxX)}px`;
+  menu.style.top = `${Math.min(y, maxY)}px`;
+
+  menu.querySelectorAll<HTMLButtonElement>('[data-ctx-idx]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const idx = Number(btn.dataset.ctxIdx);
+      const entry = items[idx];
+      closeContextMenu();
+      entry?.onSelect?.();
+    });
+  });
+}
+
+function openColumnsContextMenu(x: number, y: number) {
+  const items: ContextMenuItem[] = [
+    { type: 'header', label: 'Columns' },
+    ...TABLE_COLUMNS.map((col) => ({
+      label: col.label,
+      checked: isColumnVisible(col.id),
+      disabled: Boolean(col.alwaysVisible),
+      onSelect: () => {
+        if (col.alwaysVisible) return;
+        if (state.hiddenColumns.includes(col.id)) {
+          state.hiddenColumns = state.hiddenColumns.filter((c) => c !== col.id);
+        } else {
+          state.hiddenColumns = [...state.hiddenColumns, col.id];
+        }
+        saveHiddenColumns(state.hiddenColumns);
+        renderTableHead();
+        renderTable();
+      },
+    })),
+    { type: 'separator' },
+    {
+      label: 'Show Favorites First',
+      checked: state.sortFavoritesFirst,
+      onSelect: () => {
+        state.sortFavoritesFirst = !state.sortFavoritesFirst;
+        saveSortFavoritesFirst(state.sortFavoritesFirst);
+        renderTable();
+        renderSettingsDialog();
+      },
+    },
+    {
+      label: 'Reset Columns',
+      disabled: state.hiddenColumns.length === 0,
+      onSelect: () => {
+        state.hiddenColumns = [];
+        saveHiddenColumns([]);
+        renderTableHead();
+        renderTable();
+      },
+    },
+  ];
+  showContextMenu(x, y, items);
+}
+
+function openAutoRefreshContextMenu(x: number, y: number) {
+  const items: ContextMenuItem[] = [
+    {
+      label: state.scanning ? 'Scanning…' : 'Scan Now',
+      disabled: state.scanning,
+      onSelect: () => {
+        void triggerScan();
+      },
+    },
+    { type: 'separator' },
+    { type: 'header', label: 'Auto-Refresh PoPs' },
+    ...AUTO_REFRESH_OPTIONS.map((opt) => ({
+      label: opt.label,
+      checked: state.autoRefreshSeconds === opt.seconds,
+      onSelect: () => {
+        void handleSetAutoRefresh(opt.seconds);
+      },
+    })),
+  ];
+  showContextMenu(x, y, items);
+}
+
+function openRowContextMenu(x: number, y: number, ip: string) {
+  const row = state.results.find((r) => r.ip === ip);
+  if (!row) return;
+  const fav = isFavoriteIP(ip);
+  const pinned = (state.env?.pinnedIp ?? '') === ip;
+  const defaultBrowser = getDefaultBrowser();
+  const isLinux = state.env?.platform === 'linux';
+
+  const items: ContextMenuItem[] = [
+    {
+      label: fav ? 'Remove from Favorites' : 'Add to Favorites',
+      onSelect: () => {
+        void handleToggleFavorite(ip);
+      },
+    },
+    {
+      label: 'Show Favorites First',
+      checked: state.sortFavoritesFirst,
+      onSelect: () => {
+        state.sortFavoritesFirst = !state.sortFavoritesFirst;
+        saveSortFavoritesFirst(state.sortFavoritesFirst);
+        renderTable();
+        renderSettingsDialog();
+      },
+    },
+    { type: 'separator' },
+  ];
+
+  if (defaultBrowser) {
+    items.push({
+      label: `Launch in ${defaultBrowser.name}`,
+      onSelect: () => {
+        void selectRow(ip);
+        void handleLaunchBrowser(defaultBrowser.id, ip);
+      },
+    });
+  }
+
+  items.push(
+    {
+      label: 'Retest 5×',
+      disabled: state.scanning || Boolean(state.retestingIP),
+      onSelect: () => {
+        void selectRow(ip);
+        void handleRetest(row);
+      },
+    },
+    {
+      label: 'Copy Launch Flag',
+      onSelect: () => {
+        void handleCopyFlag(ip);
+      },
+    },
+    { type: 'separator' },
+    {
+      label: pinned
+        ? isLinux
+          ? 'Remove /etc/hosts Pin'
+          : 'Remove Hosts Pin'
+        : isLinux
+          ? 'Pin to /etc/hosts…'
+          : 'Pin to Hosts File…',
+      danger: pinned,
+      disabled: state.pinBusy,
+      onSelect: () => {
+        if (pinned) void handleUnpin();
+        else void handlePin(ip);
+      },
+    }
+  );
+
+  showContextMenu(x, y, items);
+}
+
 function renderTableHead() {
   const thead = document.getElementById('table-head');
+  const colgroup = document.getElementById('table-colgroup');
   if (!thead) return;
+
+  const cols = getVisibleColumns();
+  if (colgroup) {
+    colgroup.innerHTML = cols.map((c) => `<col style="width: ${c.width}" />`).join('');
+  }
 
   const sortArrow = (key: SortKey) => {
     if (state.sortKey !== key) return '';
@@ -929,27 +1305,27 @@ function renderTableHead() {
   };
 
   thead.innerHTML = `
-    <tr>
-      <th>Akamai Edge</th>
-      <th>Location</th>
-      <th>Resolver</th>
-      <th class="num">
-        <button class="sort-btn ${state.sortKey === 'edgePingMs' ? 'active' : ''}" data-sort="edgePingMs" type="button">
-          Edge ${sortArrow('edgePingMs')}
-        </button>
-      </th>
-      <th class="num">
-        <button class="sort-btn ${state.sortKey === 'originTtfbMs' ? 'active' : ''}" data-sort="originTtfbMs" type="button">
-          Origin TTFB ${sortArrow('originTtfbMs')}
-        </button>
-      </th>
-      <th class="num">
-        <button class="sort-btn ${state.sortKey === 'delta' ? 'active' : ''}" data-sort="delta" type="button">
-          vs Tokyo ${sortArrow('delta')}
-        </button>
-      </th>
+    <tr title="Right-click to show or hide columns">
+      ${cols
+        .map((c) => {
+          const cls = c.align === 'right' ? 'num' : c.align === 'center' ? 'center' : '';
+          return `
+            <th class="${cls}">
+              <button class="sort-btn ${state.sortKey === c.sortKey ? 'active' : ''}" data-sort="${c.sortKey}" type="button" title="${escapeHtml(c.label)}">
+                ${escapeHtml(c.headerText)} ${sortArrow(c.sortKey)}
+              </button>
+            </th>
+          `;
+        })
+        .join('')}
     </tr>
   `;
+
+  thead.oncontextmenu = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    openColumnsContextMenu(e.clientX, e.clientY);
+  };
 
   thead.querySelectorAll<HTMLButtonElement>('.sort-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -971,9 +1347,11 @@ function renderTable() {
   if (!tbody) return;
 
   const visible = getVisibleResults();
+  const cols = getVisibleColumns();
   const baseMs = state.baseline?.ttfbMs ?? 0;
   const best = getBestResult();
   const pinnedIP = state.env?.pinnedIp ?? '';
+  const favColVisible = isColumnVisible('favorite');
 
   if (visible.length === 0) {
     if (state.scanning) {
@@ -981,12 +1359,14 @@ function renderTable() {
         .map(
           (_, idx) => `
           <tr>
-            <td><span class="bone" style="width:${106 + (idx % 3) * 14}px"></span></td>
-            <td><span class="bone" style="width:${68 + (idx % 2) * 20}px"></span></td>
-            <td><span class="bone" style="width:${70 + (idx % 2) * 18}px"></span></td>
-            <td class="num"><span class="bone" style="width:42px"></span></td>
-            <td class="num"><span class="bone" style="width:58px"></span></td>
-            <td class="num"><span class="bone" style="width:52px"></span></td>
+            ${cols
+              .map((c) => {
+                if (c.id === 'favorite') return `<td class="center"><span class="bone" style="width:14px"></span></td>`;
+                if (c.id === 'ip') return `<td><span class="bone" style="width:${106 + (idx % 3) * 14}px"></span></td>`;
+                if (c.align === 'right') return `<td class="num"><span class="bone" style="width:48px"></span></td>`;
+                return `<td><span class="bone" style="width:${68 + (idx % 2) * 20}px"></span></td>`;
+              })
+              .join('')}
           </tr>
         `
         )
@@ -994,7 +1374,7 @@ function renderTable() {
     } else {
       tbody.innerHTML = `
         <tr>
-          <td colspan="6" style="text-align:center; padding:56px 24px; height:auto; border-bottom:none;">
+          <td colspan="${cols.length}" style="text-align:center; padding:56px 24px; height:auto; border-bottom:none;">
             <div style="font-weight:600; color:var(--text-primary); margin-bottom:4px;">No Akamai PoPs scanned yet</div>
             <div class="muted">Click Scan to compare Akamai edge routes to AWS Japan.</div>
           </td>
@@ -1009,6 +1389,7 @@ function renderTable() {
       const isSelected = r.ip === state.selectedIP;
       const isBest = best?.ip === r.ip;
       const isPinned = pinnedIP !== '' && pinnedIP === r.ip;
+      const isFav = isFavoriteIP(r.ip);
       const isRetesting = state.retestingIP === r.ip;
       const tier = latencyClass(r.originTtfbMs, baseMs);
       const deltaVal = baseMs > 0 && !r.error ? r.originTtfbMs - baseMs : null;
@@ -1031,53 +1412,65 @@ function renderTable() {
       else if (isBest) badgeHtml = `<span class="fluent-badge best">Best</span>`;
       else if (r.isCurrent) badgeHtml = `<span class="fluent-badge current">System</span>`;
 
-      const sources = (r.sources ?? []).filter((s) => !s.startsWith('DoH '));
-      const displaySources = sources.length > 0 ? sources : (r.sources ?? []);
-      let viaLabel = '—';
-      if (displaySources.length === 1) {
-        viaLabel = displaySources[0];
-      } else if (displaySources.length >= 2) {
-        const two = `${displaySources[0]}, ${displaySources[1]}`;
-        viaLabel =
-          two.length <= 18 && displaySources.length === 2
-            ? two
-            : `${displaySources[0]} +${displaySources.length - 1}`;
-      }
-
+      const viaLabel = primaryResolverLabel(r);
       const deltaCls = deltaVal !== null && deltaVal >= 110 ? 'outlier' : '';
 
-      return `
-        <tr data-ip="${escapeHtml(r.ip)}" class="${isSelected ? 'selected' : ''} tier-${tier}">
-          <td>
-            <div class="ip-cell">
-              <span class="ip-mono">${escapeHtml(r.ip)}</span>
-              ${browserIconsHtml}
-              ${badgeHtml}
-            </div>
-          </td>
-          <td>
-            <span class="via-text">${escapeHtml(r.location || '—')}</span>
-          </td>
-          <td>
-            <span class="via-text" title="${escapeHtml((r.sources ?? []).join(', '))}">${escapeHtml(viaLabel)}</span>
-          </td>
-          <td class="num muted">
-            ${isRetesting ? '<span class="spinner"></span>' : r.error ? '—' : fmtMs(r.edgePingMs)}
-          </td>
-          <td class="num">
-            ${
-              r.error
-                ? `<span class="err-label" title="${escapeHtml(r.error)}">${escapeHtml(r.error)}</span>`
-                : `<span class="ttfb-val ${tier}">${fmtMs(r.originTtfbMs)}</span>`
-            }
-          </td>
-          <td class="num">
-            <span class="delta-val ${deltaCls}">${deltaVal !== null ? fmtDelta(deltaVal) : '—'}</span>
-          </td>
-        </tr>
-      `;
+      const cellsHtml = cols
+        .map((c) => {
+          switch (c.id) {
+            case 'ip':
+              return `
+                <td>
+                  <div class="ip-cell">
+                    ${isFav && !favColVisible ? `<span class="inline-fav-star" title="Favorite edge node">${ICONS.starFilled}</span>` : ''}
+                    <span class="ip-mono">${escapeHtml(r.ip)}</span>
+                    ${browserIconsHtml}
+                    ${badgeHtml}
+                  </div>
+                </td>
+              `;
+            case 'favorite':
+              return `
+                <td class="center">
+                  <button
+                    class="fav-star-btn ${isFav ? 'active' : ''}"
+                    data-fav-ip="${escapeHtml(r.ip)}"
+                    type="button"
+                    title="${isFav ? 'Remove from Favorites' : 'Add to Favorites'}"
+                  >
+                    ${isFav ? ICONS.starFilled : ICONS.star}
+                  </button>
+                </td>
+              `;
+            case 'location':
+              return `<td><span class="via-text">${escapeHtml(r.location || '—')}</span></td>`;
+            case 'resolver':
+              return `<td><span class="via-text" title="${escapeHtml((r.sources ?? []).join(', '))}">${escapeHtml(viaLabel)}</span></td>`;
+            case 'edge':
+              return `<td class="num muted">${isRetesting ? '<span class="spinner"></span>' : r.error ? '—' : fmtMs(r.edgePingMs)}</td>`;
+            case 'originTtfb':
+              return `<td class="num">${
+                r.error
+                  ? `<span class="err-label" title="${escapeHtml(r.error)}">${escapeHtml(r.error)}</span>`
+                  : `<span class="ttfb-val ${tier}">${fmtMs(r.originTtfbMs)}</span>`
+              }</td>`;
+            case 'vsTokyo':
+              return `<td class="num"><span class="delta-val ${deltaCls}">${deltaVal !== null ? fmtDelta(deltaVal) : '—'}</span></td>`;
+          }
+        })
+        .join('');
+
+      return `<tr data-ip="${escapeHtml(r.ip)}" class="${isSelected ? 'selected' : ''} tier-${tier}">${cellsHtml}</tr>`;
     })
     .join('');
+
+  tbody.querySelectorAll<HTMLButtonElement>('[data-fav-ip]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const ip = btn.dataset.favIp;
+      if (ip) void handleToggleFavorite(ip);
+    });
+  });
 
   tbody.querySelectorAll<HTMLTableRowElement>('tr[data-ip]').forEach((row) => {
     row.addEventListener('click', () => {
@@ -1087,6 +1480,12 @@ function renderTable() {
     row.addEventListener('dblclick', () => {
       const ip = row.dataset.ip;
       if (ip) void selectRow(ip, true);
+    });
+    row.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const ip = row.dataset.ip;
+      if (ip) openRowContextMenu(e.clientX, e.clientY, ip);
     });
   });
 }
@@ -1363,6 +1762,8 @@ function renderInspector() {
     `
     : '';
 
+  const isFav = isFavoriteIP(sel.ip);
+
   pane.innerHTML = `
     <div class="inspector-header">
       <div class="inspector-title-group">
@@ -1370,6 +1771,14 @@ function renderInspector() {
         ${badge}
       </div>
       <div class="inspector-tools" id="more-menu-wrap">
+        <button
+          class="cmd-btn icon-only fav-tool-btn ${isFav ? 'active' : ''}"
+          id="inspector-fav-btn"
+          type="button"
+          title="${isFav ? 'Remove from Favorites' : 'Add to Favorites'}"
+        >
+          ${isFav ? ICONS.starFilled : ICONS.star}
+        </button>
         <button
           class="cmd-btn icon-only ${isLive ? 'toggled-good' : ''}"
           id="live-toggle-btn"
@@ -1475,6 +1884,10 @@ function renderInspector() {
 
     ${launchFooterHtml}
   `;
+
+  document.getElementById('inspector-fav-btn')?.addEventListener('click', () => {
+    void handleToggleFavorite(sel.ip);
+  });
 
   document.getElementById('live-toggle-btn')?.addEventListener('click', () => {
     void handleToggleLive(sel.ip);
@@ -1632,6 +2045,40 @@ function renderSettingsDialog() {
       `
       : `<div class="settings-empty">No browsers are currently running with a SkyCurrent PoP override.</div>`;
 
+  const favoritesHtml = `
+    <div class="dialog-section">
+      <div class="dialog-section-header">
+        <div class="dialog-section-label" style="margin-bottom:0;">Favorites</div>
+        ${
+          state.favoriteIPs.length > 0
+            ? `<button class="inline-danger-btn" id="clear-favorites-btn" type="button">Clear All Favorites</button>`
+            : ''
+        }
+      </div>
+      ${
+        state.favoriteIPs.length > 0
+          ? `
+            <div class="settings-routes-list">
+              ${state.favoriteIPs
+                .map(
+                  (ip) => `
+                    <div class="settings-route-row">
+                      <span class="inline-fav-star">${ICONS.starFilled}</span>
+                      <code style="margin-left:0;color:var(--text-primary);">${escapeHtml(ip)}</code>
+                      <button class="icon-remove-btn" data-remove-favorite-ip="${escapeHtml(ip)}" type="button" title="Remove ${escapeHtml(ip)} from favorites">
+                        ${ICONS.trash}
+                      </button>
+                    </div>
+                  `
+                )
+                .join('')}
+            </div>
+          `
+          : `<div class="settings-empty">No favorite edge nodes. Click the star next to any PoP to keep it in the list.</div>`
+      }
+    </div>
+  `;
+
   const customIpsHtml =
     state.customIPs.length > 0
       ? `
@@ -1666,6 +2113,28 @@ function renderSettingsDialog() {
 
     <div class="dialog-section">
       <div class="dialog-section-label">General</div>
+      <div class="fluent-select-row">
+        <span class="fluent-toggle-label">
+          <span>Auto-refresh PoPs</span>
+          <span class="fluent-toggle-sub">Automatically rescan Akamai edge nodes on an interval. Right-click Scan to change quickly.</span>
+        </span>
+        <select class="fluent-select" id="select-auto-refresh">
+          ${AUTO_REFRESH_OPTIONS.map(
+            (opt) =>
+              `<option value="${opt.seconds}" ${state.autoRefreshSeconds === opt.seconds ? 'selected' : ''}>${escapeHtml(opt.label)}</option>`
+          ).join('')}
+        </select>
+      </div>
+      <label class="fluent-toggle-row">
+        <span class="fluent-toggle-label">
+          <span>Show favorites first</span>
+          <span class="fluent-toggle-sub">Keep favorited edge nodes pinned at the top of the table.</span>
+        </span>
+        <span class="fluent-switch">
+          <input type="checkbox" id="toggle-favorites-first" ${state.sortFavoritesFirst ? 'checked' : ''} />
+          <span class="fluent-switch-track"></span>
+        </span>
+      </label>
       <label class="fluent-toggle-row">
         <span class="fluent-toggle-label">
           <span>${startupTitle}</span>
@@ -1694,6 +2163,8 @@ function renderSettingsDialog() {
       </label>
     </div>
 
+    ${favoritesHtml}
+
     ${customIpsHtml}
 
     <div class="dialog-section">
@@ -1713,6 +2184,28 @@ function renderSettingsDialog() {
         renderSettingsDialog();
         renderInspector();
       }
+    });
+  });
+
+  document.getElementById('select-auto-refresh')?.addEventListener('change', (e) => {
+    const seconds = Number((e.target as HTMLSelectElement).value) || 0;
+    void handleSetAutoRefresh(seconds);
+  });
+
+  document.getElementById('toggle-favorites-first')?.addEventListener('change', (e) => {
+    state.sortFavoritesFirst = (e.target as HTMLInputElement).checked;
+    saveSortFavoritesFirst(state.sortFavoritesFirst);
+    renderTable();
+  });
+
+  document.getElementById('clear-favorites-btn')?.addEventListener('click', () => {
+    void handleClearFavorites();
+  });
+
+  body.querySelectorAll<HTMLButtonElement>('[data-remove-favorite-ip]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const ip = btn.dataset.removeFavoriteIp;
+      if (ip) void handleToggleFavorite(ip);
     });
   });
 
@@ -1745,6 +2238,54 @@ function renderSettingsDialog() {
       if (id) void handleClearBrowserOverride(id);
     });
   });
+}
+
+async function handleToggleFavorite(ip: string) {
+  const wasFav = isFavoriteIP(ip);
+  try {
+    state.favoriteIPs = (await ToggleFavoriteIP(ip)) ?? [];
+    setStatus(
+      wasFav ? `Removed ${ip} from favorites` : `Added ${ip} to favorites`,
+      wasFav ? 'neutral' : 'good',
+      3000
+    );
+    renderTable();
+    renderInspector();
+    renderSettingsDialog();
+  } catch (err) {
+    setStatus(`Failed to update favorites: ${String(err)}`, 'bad', 4000);
+  }
+}
+
+async function handleClearFavorites() {
+  try {
+    state.favoriteIPs = (await ClearFavoriteIPs()) ?? [];
+    setStatus('Cleared all favorites', 'neutral', 3500);
+    renderTable();
+    renderInspector();
+    renderSettingsDialog();
+  } catch (err) {
+    setStatus(`Failed to clear favorites: ${String(err)}`, 'bad', 4000);
+  }
+}
+
+async function handleSetAutoRefresh(seconds: number) {
+  state.autoRefreshSeconds = seconds;
+  try {
+    await SetAutoRefreshInterval(seconds);
+    const opt = AUTO_REFRESH_OPTIONS.find((o) => o.seconds === seconds);
+    setStatus(
+      seconds === 0
+        ? 'Auto-refresh turned off'
+        : `Auto-refresh set to ${(opt?.label ?? '').toLowerCase()}`,
+      seconds === 0 ? 'neutral' : 'good',
+      3500
+    );
+    renderCommandBar();
+    renderSettingsDialog();
+  } catch (err) {
+    setStatus(`Failed to update auto-refresh: ${String(err)}`, 'bad', 4000);
+  }
 }
 
 async function handleToggleLive(ip: string) {
@@ -2078,6 +2619,8 @@ async function bootstrap() {
     }
     state.defaultBrowserId = env.defaultBrowserId || env.browsers?.[0]?.id || '';
     state.customIPs = env.customIps ?? [];
+    state.favoriteIPs = env.favoriteIps ?? [];
+    state.autoRefreshSeconds = env.autoRefreshSeconds ?? 0;
     state.hideFlagBanner = Boolean(env.hideFlagBanner);
     state.launchAtLogin = Boolean(env.launchAtLogin);
     state.activeRoutes = env.activeRoutes ?? [];

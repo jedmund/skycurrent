@@ -428,6 +428,8 @@ func (t *linuxTray) buildMenuRoot() (uint32, dbusMenuItem) {
 			var tags []string
 			if pop.IP == snap.PinnedIP {
 				tags = append(tags, "Pinned")
+			} else if snap.FavoriteIPs[pop.IP] {
+				tags = append(tags, "★")
 			} else if pop.IP == snap.BestIP {
 				tags = append(tags, "Best")
 			} else if pop.IsCurrent {

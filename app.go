@@ -36,9 +36,11 @@ type EnvironmentInfo struct {
 	PinnedAt         string               `json:"pinnedAt"`
 	HostsPath        string               `json:"hostsPath"`
 	Browsers         []BrowserInfo        `json:"browsers"`
-	DefaultBrowserID string               `json:"defaultBrowserId"`
-	CustomIPs        []string             `json:"customIps"`
-	HideFlagBanner   bool                 `json:"hideFlagBanner"`
+	DefaultBrowserID   string               `json:"defaultBrowserId"`
+	CustomIPs          []string             `json:"customIps"`
+	FavoriteIPs        []string             `json:"favoriteIps"`
+	AutoRefreshSeconds int                  `json:"autoRefreshSeconds"`
+	HideFlagBanner     bool                 `json:"hideFlagBanner"`
 	LaunchAtLogin    bool                 `json:"launchAtLogin"`
 	AccentColor      string               `json:"accentColor"`
 	ActiveRoutes     []ActiveBrowserRoute `json:"activeRoutes"`
@@ -50,11 +52,14 @@ type App struct {
 	ctx context.Context
 
 	mu             sync.Mutex
-	scanCancel     context.CancelFunc
-	liveCancel     context.CancelFunc
-	healthCancel   context.CancelFunc
-	liveIP         string
-	customIPs      []string
+	scanCancel         context.CancelFunc
+	liveCancel         context.CancelFunc
+	healthCancel       context.CancelFunc
+	autoRefreshCancel  context.CancelFunc
+	liveIP             string
+	customIPs          []string
+	favoriteIPs        []string
+	autoRefreshSeconds int
 	baselineMs     float64
 	lastResults    []ProbeResult
 	cachedBrowsers []BrowserInfo
@@ -71,6 +76,7 @@ type traySnapshot struct {
 	BaselineMs         float64
 	BestIP             string
 	PinnedIP           string
+	FavoriteIPs        map[string]bool
 	DefaultBrowserName string
 	TopPoPs            []ProbeResult
 	ActiveRoutes       []ActiveBrowserRoute
@@ -85,16 +91,30 @@ func NewApp() *App {
 			validCustom = append(validCustom, parsed.To4().String())
 		}
 	}
+	validFavs := make([]string, 0, len(settings.FavoriteIPs))
+	favSeen := make(map[string]bool)
+	for _, fip := range settings.FavoriteIPs {
+		if parsed := net.ParseIP(strings.TrimSpace(fip)); parsed != nil && parsed.To4() != nil {
+			clean := parsed.To4().String()
+			if !favSeen[clean] {
+				favSeen[clean] = true
+				validFavs = append(validFavs, clean)
+			}
+		}
+	}
 	return &App{
-		customIPs:     validCustom,
-		locationCache: make(map[string]string),
-		activeRoutes:  make(map[string]ActiveBrowserRoute),
+		customIPs:          validCustom,
+		favoriteIPs:        validFavs,
+		autoRefreshSeconds: settings.AutoRefreshSeconds,
+		locationCache:      make(map[string]string),
+		activeRoutes:       make(map[string]ActiveBrowserRoute),
 	}
 }
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 	startPlatformTray(a)
+	a.reconcileAutoRefresh()
 }
 
 func (a *App) beforeClose(ctx context.Context) bool {
@@ -111,6 +131,12 @@ func (a *App) beforeClose(ctx context.Context) bool {
 }
 
 func (a *App) shutdown(_ context.Context) {
+	a.mu.Lock()
+	if a.autoRefreshCancel != nil {
+		a.autoRefreshCancel()
+		a.autoRefreshCancel = nil
+	}
+	a.mu.Unlock()
 	a.StopLiveMonitor()
 	stopPlatformTray()
 }
@@ -133,6 +159,10 @@ func (a *App) getTraySnapshot() traySnapshot {
 	baselineMs := a.baselineMs
 	resultsCopy := append([]ProbeResult(nil), a.lastResults...)
 	routes := a.sortedActiveRoutesLocked()
+	favSet := make(map[string]bool, len(a.favoriteIPs))
+	for _, fip := range a.favoriteIPs {
+		favSet[fip] = true
+	}
 	var alertCopy *RouteHealthAlert
 	if a.routeAlert != nil {
 		cp := *a.routeAlert
@@ -176,7 +206,7 @@ func (a *App) getTraySnapshot() traySnapshot {
 		if len(parts) == 4 {
 			prefix = parts[0] + "." + parts[1] + "." + parts[2]
 		}
-		if !seenSubnet[prefix] || r.IP == pinnedIP || activeIPSet[r.IP] {
+		if !seenSubnet[prefix] || r.IP == pinnedIP || favSet[r.IP] || activeIPSet[r.IP] {
 			seenSubnet[prefix] = true
 			pickedIPs[r.IP] = true
 			top = append(top, r)
@@ -189,7 +219,7 @@ func (a *App) getTraySnapshot() traySnapshot {
 		if pickedIPs[r.IP] {
 			continue
 		}
-		if r.IP == pinnedIP || activeIPSet[r.IP] {
+		if r.IP == pinnedIP || favSet[r.IP] || activeIPSet[r.IP] {
 			pickedIPs[r.IP] = true
 			top = append(top, r)
 		}
@@ -200,6 +230,7 @@ func (a *App) getTraySnapshot() traySnapshot {
 		BaselineMs:         baselineMs,
 		BestIP:             bestIP,
 		PinnedIP:           pinnedIP,
+		FavoriteIPs:        favSet,
 		DefaultBrowserName: defaultName,
 		TopPoPs:            top,
 		ActiveRoutes:       routes,
@@ -266,6 +297,8 @@ func (a *App) GetEnvironment() EnvironmentInfo {
 	}
 	routesList := a.sortedActiveRoutesLocked()
 	customCopy := append([]string(nil), a.customIPs...)
+	favCopy := append([]string(nil), a.favoriteIPs...)
+	autoRefresh := a.autoRefreshSeconds
 	var alertCopy *RouteHealthAlert
 	if a.routeAlert != nil {
 		cp := *a.routeAlert
@@ -293,10 +326,12 @@ func (a *App) GetEnvironment() EnvironmentInfo {
 		PinnedIP:         pinnedIP,
 		PinnedAt:         pinnedAt,
 		HostsPath:        hostsFilePath(),
-		Browsers:         browsers,
-		DefaultBrowserID: defaultID,
-		CustomIPs:        customCopy,
-		HideFlagBanner:   settings.HideFlagBanner,
+		Browsers:           browsers,
+		DefaultBrowserID:   defaultID,
+		CustomIPs:          customCopy,
+		FavoriteIPs:        favCopy,
+		AutoRefreshSeconds: autoRefresh,
+		HideFlagBanner:     settings.HideFlagBanner,
 		LaunchAtLogin:    isLaunchAtLoginEnabled(),
 		AccentColor:      getSystemAccentColor(),
 		ActiveRoutes:     routesList,
@@ -338,6 +373,100 @@ func (a *App) RemoveCustomIP(ip string) []string {
 	s.CustomIPs = out
 	_ = saveSettings(s)
 	return out
+}
+
+func (a *App) ToggleFavoriteIP(ip string) []string {
+	parsed := net.ParseIP(strings.TrimSpace(ip))
+	if parsed == nil || parsed.To4() == nil {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		return append([]string(nil), a.favoriteIPs...)
+	}
+	clean := parsed.To4().String()
+
+	a.mu.Lock()
+	found := false
+	next := make([]string, 0, len(a.favoriteIPs)+1)
+	for _, existing := range a.favoriteIPs {
+		if existing == clean {
+			found = true
+			continue
+		}
+		next = append(next, existing)
+	}
+	if !found {
+		next = append(next, clean)
+	}
+	a.favoriteIPs = next
+	out := append([]string(nil), next...)
+	a.mu.Unlock()
+
+	s := loadSettings()
+	s.FavoriteIPs = out
+	_ = saveSettings(s)
+	return out
+}
+
+func (a *App) ClearFavoriteIPs() []string {
+	a.mu.Lock()
+	a.favoriteIPs = nil
+	a.mu.Unlock()
+
+	s := loadSettings()
+	s.FavoriteIPs = nil
+	_ = saveSettings(s)
+	return []string{}
+}
+
+func (a *App) SetAutoRefreshInterval(seconds int) error {
+	if seconds < 0 {
+		seconds = 0
+	}
+	a.mu.Lock()
+	a.autoRefreshSeconds = seconds
+	a.mu.Unlock()
+
+	s := loadSettings()
+	s.AutoRefreshSeconds = seconds
+	err := saveSettings(s)
+	a.reconcileAutoRefresh()
+	return err
+}
+
+func (a *App) reconcileAutoRefresh() {
+	a.mu.Lock()
+	if a.autoRefreshCancel != nil {
+		a.autoRefreshCancel()
+		a.autoRefreshCancel = nil
+	}
+	seconds := a.autoRefreshSeconds
+	ctx := a.ctx
+	if seconds <= 0 || ctx == nil {
+		a.mu.Unlock()
+		return
+	}
+	loopCtx, cancel := context.WithCancel(ctx)
+	a.autoRefreshCancel = cancel
+	a.mu.Unlock()
+
+	go func() {
+		ticker := time.NewTicker(time.Duration(seconds) * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-loopCtx.Done():
+				return
+			case <-ticker.C:
+				a.mu.Lock()
+				busy := a.scanning || a.liveIP != ""
+				appCtx := a.ctx
+				a.mu.Unlock()
+				if !busy && appCtx != nil {
+					wailsRuntime.EventsEmit(appCtx, "menu:scan")
+				}
+			}
+		}
+	}()
 }
 
 func (a *App) fetchLocationsAsync(ips []string) {
@@ -666,6 +795,7 @@ func (a *App) RunScan() (ScanSummary, error) {
 	a.scanning = true
 	a.lastResults = nil
 	customCopy := append([]string(nil), a.customIPs...)
+	favoriteCopy := append([]string(nil), a.favoriteIPs...)
 	activeIPs := make([]string, 0, len(a.activeRoutes))
 	for _, r := range a.activeRoutes {
 		activeIPs = append(activeIPs, r.IP)
@@ -705,7 +835,7 @@ func (a *App) RunScan() (ScanSummary, error) {
 	}()
 	go func() {
 		defer initWG.Done()
-		candidates, currentIPs = discoverCandidates(scanCtx, pinnedIP, customCopy, activeIPs)
+		candidates, currentIPs = discoverCandidates(scanCtx, pinnedIP, customCopy, activeIPs, favoriteCopy)
 	}()
 	initWG.Wait()
 
@@ -793,6 +923,7 @@ func (a *App) RunScan() (ScanSummary, error) {
 	a.mu.Unlock()
 	a.evaluateScannedRouteHealth()
 	a.reconcileHealthMonitor()
+	a.reconcileAutoRefresh()
 	a.refreshTrayTooltip()
 
 	summary := ScanSummary{
@@ -1008,6 +1139,7 @@ func (a *App) LaunchBrowser(browserID string, ip string) (string, error) {
 	}
 	a.evaluateScannedRouteHealth()
 	a.reconcileHealthMonitor()
+	a.reconcileAutoRefresh()
 	a.refreshTrayTooltip()
 	if startWatcher {
 		go a.watchActiveBrowserRoutes()
@@ -1081,6 +1213,7 @@ func (a *App) ClearBrowserOverride(browserID string) (string, error) {
 	}
 	a.evaluateScannedRouteHealth()
 	a.reconcileHealthMonitor()
+	a.reconcileAutoRefresh()
 	a.refreshTrayTooltip()
 
 	if restarted {

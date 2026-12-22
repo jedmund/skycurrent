@@ -16,6 +16,7 @@ struct SplitInspectorContainer<Main: View, Inspector: View>: NSViewControllerRep
     let minInspectorWidth: CGFloat
     let idealInspectorWidth: CGFloat
     let maxInspectorWidth: CGFloat
+    let onBuildScanContextMenu: () -> NSMenu
     @ViewBuilder let main: () -> Main
     @ViewBuilder let inspector: () -> Inspector
 
@@ -27,6 +28,7 @@ struct SplitInspectorContainer<Main: View, Inspector: View>: NSViewControllerRep
             minInspectorWidth: minInspectorWidth,
             idealInspectorWidth: idealInspectorWidth,
             maxInspectorWidth: maxInspectorWidth,
+            onBuildScanContextMenu: onBuildScanContextMenu,
             onCollapseChanged: { collapsed in
                 DispatchQueue.main.async {
                     if self.isInspectorPresented == collapsed {
@@ -77,6 +79,7 @@ final class SplitHostController<Main: View, Inspector: View>: NSSplitViewControl
     private let mainItem: NSSplitViewItem
     private let inspectorItem: NSSplitViewItem
     private let idealInspectorWidth: CGFloat
+    private let onBuildScanContextMenu: () -> NSMenu
     private let onCollapseChanged: (Bool) -> Void
     private let onSetToolbarState: (Bool, Bool, Double, Double, Bool) -> Void
 
@@ -84,6 +87,7 @@ final class SplitHostController<Main: View, Inspector: View>: NSSplitViewControl
     private var lastAppliedPresented: Bool
     private var isAnimatingToggle = false
     private var pendingWorkItems: [DispatchWorkItem] = []
+    private var rightClickMonitor: Any?
 
     init(
         mainRoot: Main,
@@ -92,12 +96,14 @@ final class SplitHostController<Main: View, Inspector: View>: NSSplitViewControl
         minInspectorWidth: CGFloat,
         idealInspectorWidth: CGFloat,
         maxInspectorWidth: CGFloat,
+        onBuildScanContextMenu: @escaping () -> NSMenu,
         onCollapseChanged: @escaping (Bool) -> Void,
         onSetToolbarState: @escaping (Bool, Bool, Double, Double, Bool) -> Void
     ) {
         self.mainHosting = NSHostingController(rootView: mainRoot)
         self.inspectorHosting = NSHostingController(rootView: inspectorRoot)
         self.idealInspectorWidth = idealInspectorWidth
+        self.onBuildScanContextMenu = onBuildScanContextMenu
         self.onCollapseChanged = onCollapseChanged
         self.onSetToolbarState = onSetToolbarState
         self.lastAppliedPresented = initiallyPresented
@@ -145,6 +151,94 @@ final class SplitHostController<Main: View, Inspector: View>: NSSplitViewControl
         } else {
             removeInspectorTrackingSeparator()
         }
+        installRightClickMonitorIfNeeded()
+    }
+
+    override func viewWillDisappear() {
+        super.viewWillDisappear()
+        if let monitor = rightClickMonitor {
+            NSEvent.removeMonitor(monitor)
+            rightClickMonitor = nil
+        }
+    }
+
+    private func installRightClickMonitorIfNeeded() {
+        guard rightClickMonitor == nil else { return }
+        rightClickMonitor = NSEvent.addLocalMonitorForEvents(matching: .rightMouseDown) { [weak self] event in
+            guard let self,
+                  let window = self.view.window,
+                  event.window === window,
+                  let hitView = self.findScanToolbarButtonView(atWindowPoint: event.locationInWindow)
+            else {
+                return event
+            }
+            let menu = self.onBuildScanContextMenu()
+            NSMenu.popUpContextMenu(menu, with: event, for: hitView)
+            return nil
+        }
+    }
+
+    private func findScanToolbarButtonView(atWindowPoint pt: NSPoint) -> NSView? {
+        guard let toolbar = view.window?.toolbar else { return nil }
+
+        func matchesScan(_ view: NSView) -> Bool {
+            if let tip = view.toolTip, tip.localizedCaseInsensitiveContains("Scan") {
+                return true
+            }
+            if let title = view.accessibilityTitle(), title.localizedCaseInsensitiveContains("Scan") {
+                return true
+            }
+            if let label = view.accessibilityLabel(), label.localizedCaseInsensitiveContains("Scan") {
+                return true
+            }
+            return false
+        }
+
+        func searchView(_ v: NSView) -> NSView? {
+            let localPt = v.convert(pt, from: nil)
+            guard v.bounds.contains(localPt), !v.isHidden else { return nil }
+            for sub in v.subviews.reversed() {
+                if let found = searchView(sub) {
+                    return found
+                }
+            }
+            return matchesScan(v) ? v : nil
+        }
+
+        for item in toolbar.items {
+            if let group = item as? NSToolbarItemGroup {
+                for sub in group.subitems {
+                    if let subView = sub.view, let hit = searchView(subView) {
+                        return hit
+                    }
+                }
+            }
+            if let itemView = item.view {
+                if let subHit = searchView(itemView) {
+                    return subHit
+                }
+                let localPt = itemView.convert(pt, from: nil)
+                if itemView.bounds.contains(localPt),
+                   (item.label.localizedCaseInsensitiveContains("Scan")
+                    || (item.toolTip?.localizedCaseInsensitiveContains("Scan") ?? false))
+                {
+                    return itemView
+                }
+            }
+        }
+
+        // Fallback: inspect titlebar/toolbar view directly under cursor via NSThemeFrame hitTest
+        if let frameView = view.window?.contentView?.superview {
+            var current: NSView? = frameView.hitTest(pt)
+            for _ in 0..<6 {
+                guard let v = current else { break }
+                if matchesScan(v) {
+                    return v
+                }
+                current = v.superview
+            }
+        }
+        return nil
     }
 
     private func cancelPendingWork() {

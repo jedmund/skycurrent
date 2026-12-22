@@ -15,12 +15,25 @@ struct ContentView: View {
             inspectorToolbarOpacity: $store.inspectorToolbarOpacity,
             minInspectorWidth: 330,
             idealInspectorWidth: 356,
-            maxInspectorWidth: 420
+            maxInspectorWidth: 420,
+            onBuildScanContextMenu: { buildAutoRefreshContextMenu() }
         ) {
             // Main pane: Native macOS Table with system scroll edge effect under Liquid Glass toolbar
-            Table(store.visibleResults, selection: $store.selectedIP, sortOrder: $store.sortOrder) {
-                TableColumn("Akamai Edge") { row in
+            Table(
+                store.visibleResults,
+                selection: $store.selectedIP,
+                sortOrder: $store.sortOrder,
+                columnCustomization: $store.columnCustomization
+            ) {
+                TableColumn("Akamai Edge", value: \.ip) { row in
                     HStack(spacing: 7) {
+                        if row.isFavorite && store.columnCustomization[visibility: "favorite"] == .hidden {
+                            Image(systemName: "star.fill")
+                                .font(.caption2)
+                                .foregroundStyle(.yellow)
+                                .help("Favorite edge node")
+                        }
+
                         Text(row.ip)
                             .font(.system(.body, design: .monospaced))
                             .fontWeight(.medium)
@@ -49,19 +62,38 @@ struct ContentView: View {
                     }
                 }
                 .width(min: 165, ideal: 190)
+                .customizationID("ip")
+                .disabledCustomizationBehavior(.visibility)
 
-                TableColumn("Location") { row in
+                TableColumn("★", value: \.sortFavoriteKey) { row in
+                    Button {
+                        store.toggleFavorite(row.ip)
+                    } label: {
+                        Image(systemName: row.isFavorite ? "star.fill" : "star")
+                            .font(.system(size: 12))
+                            .foregroundStyle(row.isFavorite ? Color.yellow : Color.secondary.opacity(0.42))
+                            .frame(maxWidth: .infinity, alignment: .center)
+                    }
+                    .buttonStyle(.plain)
+                    .help(row.isFavorite ? "Remove from Favorites" : "Add to Favorites")
+                }
+                .width(min: 28, ideal: 34, max: 48)
+                .customizationID("favorite")
+
+                TableColumn("Location", value: \.location) { row in
                     Text(row.location.isEmpty ? "—" : row.location)
                         .foregroundStyle(row.location.isEmpty ? .tertiary : .secondary)
                 }
                 .width(min: 96, ideal: 120)
+                .customizationID("location")
 
-                TableColumn("Resolver") { row in
+                TableColumn("Resolver", value: \.primaryResolverLabel) { row in
                     Text(row.primaryResolverLabel)
                         .foregroundStyle(.secondary)
                         .help(row.sources.joined(separator: ", "))
                 }
                 .width(min: 100, ideal: 122)
+                .customizationID("resolver")
 
                 TableColumn("Edge", value: \.sortEdgeKey) { row in
                     Group {
@@ -78,6 +110,7 @@ struct ContentView: View {
                     .frame(maxWidth: .infinity, alignment: .trailing)
                 }
                 .width(min: 64, ideal: 76)
+                .customizationID("edge")
 
                 TableColumn("Origin TTFB", value: \.sortOriginKey) { row in
                     Group {
@@ -98,6 +131,7 @@ struct ContentView: View {
                     .frame(maxWidth: .infinity, alignment: .trailing)
                 }
                 .width(min: 84, ideal: 94)
+                .customizationID("originTtfb")
 
                 TableColumn("vs Tokyo", value: \.sortDeltaKey) { row in
                     Group {
@@ -113,8 +147,60 @@ struct ContentView: View {
                     .frame(maxWidth: .infinity, alignment: .trailing)
                 }
                 .width(min: 76, ideal: 88)
+                .customizationID("vsTokyo")
             }
             .tableStyle(.inset(alternatesRowBackgrounds: false))
+            .contextMenu(forSelectionType: String.self) { selectedIDs in
+                if let ip = selectedIDs.first {
+                    let isFav = store.isFavorite(ip)
+                    Button {
+                        store.toggleFavorite(ip)
+                    } label: {
+                        Label(isFav ? "Remove from Favorites" : "Add to Favorites", systemImage: isFav ? "star.slash" : "star")
+                    }
+
+                    Toggle("Show Favorites First", isOn: $store.sortFavoritesFirst)
+
+                    Divider()
+
+                    if let browser = store.defaultBrowser {
+                        Button {
+                            store.userPickedIP = true
+                            store.selectedIP = ip
+                            store.requestLaunchBrowser(browser, ip: ip)
+                        } label: {
+                            Label("Launch in \(browser.name)", systemImage: "safari")
+                        }
+                    }
+
+                    Button {
+                        store.userPickedIP = true
+                        store.selectedIP = ip
+                        store.retestSelected()
+                    } label: {
+                        Label("Retest 5×", systemImage: "arrow.clockwise")
+                    }
+                    .disabled(store.isScanning || store.retestingIP != nil)
+
+                    Button {
+                        store.selectedIP = ip
+                        store.copyLaunchFlag()
+                    } label: {
+                        Label("Copy Launch Flag", systemImage: "doc.on.doc")
+                    }
+
+                    Divider()
+
+                    let isPinned = store.pinnedIP == ip
+                    Button(role: isPinned ? .destructive : nil) {
+                        store.selectedIP = ip
+                        store.togglePinSelected()
+                    } label: {
+                        Label(isPinned ? "Remove /etc/hosts Pin" : "Pin to /etc/hosts…", systemImage: isPinned ? "pin.slash" : "pin")
+                    }
+                    .disabled(store.isPinBusy)
+                }
+            }
             .overlay {
                 if store.visibleResults.isEmpty {
                     if store.isScanning {
@@ -167,7 +253,9 @@ struct ContentView: View {
                     .help("Test a custom Akamai edge IP (⇧⌘I)")
 
                     Button {
-                        store.startScan()
+                        if !store.isScanning {
+                            store.startScan()
+                        }
                     } label: {
                         if store.isScanning {
                             ProgressView()
@@ -178,8 +266,7 @@ struct ContentView: View {
                         }
                     }
                     .opacity(store.centerToolbarOpacity)
-                    .disabled(store.isScanning)
-                    .help("Scan Akamai PoPs (⌘R)")
+                    .help(scanButtonTooltip)
                 }
             }
 
@@ -237,6 +324,45 @@ struct ContentView: View {
         .task {
             store.ensureInitialScanStarted()
         }
+    }
+
+    private var scanButtonTooltip: String {
+        if let short = store.autoRefreshInterval.shortLabel {
+            return "Scan Akamai PoPs (⌘R) · Auto-refresh every \(short) · Right-click to change"
+        }
+        return "Scan Akamai PoPs (⌘R) · Right-click for auto-refresh"
+    }
+
+    private func buildAutoRefreshContextMenu() -> NSMenu {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+
+        let scanNow = NSMenuItem(
+            title: store.isScanning ? "Scanning…" : "Scan Now",
+            action: #selector(AutoRefreshMenuTarget.scanNow(_:)),
+            keyEquivalent: ""
+        )
+        scanNow.target = AutoRefreshMenuTarget.shared
+        scanNow.representedObject = store
+        scanNow.isEnabled = !store.isScanning
+        menu.addItem(scanNow)
+
+        menu.addItem(.separator())
+        menu.addItem(NSMenuItem.sectionHeader(title: "Auto-Refresh PoPs"))
+
+        for interval in AutoRefreshInterval.allCases {
+            let item = NSMenuItem(
+                title: interval.title,
+                action: #selector(AutoRefreshMenuTarget.selectInterval(_:)),
+                keyEquivalent: ""
+            )
+            item.target = AutoRefreshMenuTarget.shared
+            item.tag = interval.rawValue
+            item.representedObject = store
+            item.state = (store.autoRefreshInterval == interval) ? .on : .off
+            menu.addItem(item)
+        }
+        return menu
     }
 
     // MARK: - Inspector Built-in Toolbar Buttons
@@ -521,5 +647,21 @@ struct ContentView: View {
     private func formatDelta(_ v: Double) -> String {
         let sign = v > 0 ? "+" : "−"
         return String(format: "%@%.1f ms", sign, abs(v))
+    }
+}
+
+@MainActor
+private final class AutoRefreshMenuTarget: NSObject {
+    static let shared = AutoRefreshMenuTarget()
+
+    @objc func scanNow(_ sender: NSMenuItem) {
+        guard let store = sender.representedObject as? SkyCurrentStore, !store.isScanning else { return }
+        store.startScan()
+    }
+
+    @objc func selectInterval(_ sender: NSMenuItem) {
+        guard let store = sender.representedObject as? SkyCurrentStore,
+              let interval = AutoRefreshInterval(rawValue: sender.tag) else { return }
+        store.setAutoRefreshInterval(interval)
     }
 }

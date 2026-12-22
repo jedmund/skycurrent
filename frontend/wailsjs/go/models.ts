@@ -104,6 +104,8 @@ export namespace main {
 	    browsers: BrowserInfo[];
 	    defaultBrowserId: string;
 	    customIps: string[];
+	    favoriteIps: string[];
+	    autoRefreshSeconds: number;
 	    hideFlagBanner: boolean;
 	    launchAtLogin: boolean;
 	    accentColor: string;
@@ -129,6 +131,8 @@ export namespace main {
 	        this.browsers = this.convertValues(source["browsers"], BrowserInfo);
 	        this.defaultBrowserId = source["defaultBrowserId"];
 	        this.customIps = source["customIps"];
+	        this.favoriteIps = source["favoriteIps"];
+	        this.autoRefreshSeconds = source["autoRefreshSeconds"];
 	        this.hideFlagBanner = source["hideFlagBanner"];
 	        this.launchAtLogin = source["launchAtLogin"];
 	        this.accentColor = source["accentColor"];

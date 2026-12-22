@@ -157,6 +157,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         for item in sorted {
             if !seen.contains(item.subnetPrefix)
                 || item.ip == store.pinnedIP
+                || item.isFavorite
                 || !store.activeBrowsers(for: item.ip).isEmpty
             {
                 seen.insert(item.subnetPrefix)
@@ -164,11 +165,11 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             }
             if picked.count >= 6 { break }
         }
-        // Always include pinned or active-browser PoPs even if ranked below top 6 or failed
+        // Always include pinned, favorite, or active-browser PoPs even if ranked below top 6 or failed
         let pickedIPs = Set(picked.map(\.ip))
         for item in store.results {
             guard !pickedIPs.contains(item.ip) else { continue }
-            if item.ip == store.pinnedIP || !store.activeBrowsers(for: item.ip).isEmpty {
+            if item.ip == store.pinnedIP || item.isFavorite || !store.activeBrowsers(for: item.ip).isEmpty {
                 picked.append(item)
             }
         }
@@ -235,6 +236,15 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             sub.addItem(.separator())
         }
 
+        let favItem = NSMenuItem(
+            title: pop.isFavorite ? "Remove from Favorites" : "Add to Favorites",
+            action: #selector(handleToggleFavoriteAction(_:)),
+            keyEquivalent: ""
+        )
+        favItem.target = self
+        favItem.representedObject = pop.ip
+        sub.addItem(favItem)
+
         let inspectItem = NSMenuItem(
             title: "Inspect in Window",
             action: #selector(handleInspectAction(_:)),
@@ -295,6 +305,8 @@ final class MenuBarController: NSObject, NSMenuDelegate {
 
         let tag: String? = if store.pinnedIP == pop.ip {
             "  Pinned"
+        } else if pop.isFavorite {
+            "  ★"
         } else if store.bestResult?.ip == pop.ip {
             "  Best"
         } else if pop.isCurrent {
@@ -306,6 +318,8 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         if let tag {
             let tagColor: NSColor = if store.pinnedIP == pop.ip {
                 .systemOrange
+            } else if pop.isFavorite {
+                .systemYellow
             } else if store.bestResult?.ip == pop.ip {
                 .systemGreen
             } else {
@@ -348,6 +362,11 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     @objc private func handleLaunchAction(_ sender: NSMenuItem) {
         guard let payload = sender.representedObject as? LaunchPayload else { return }
         store.launchBrowserFromMenuBar(payload.browser, ip: payload.ip)
+    }
+
+    @objc private func handleToggleFavoriteAction(_ sender: NSMenuItem) {
+        guard let ip = sender.representedObject as? String else { return }
+        store.toggleFavorite(ip)
     }
 
     @objc private func handleInspectAction(_ sender: NSMenuItem) {

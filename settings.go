@@ -7,10 +7,12 @@ import (
 )
 
 type AppSettings struct {
-	DefaultBrowserID string   `json:"defaultBrowserId"`
-	CustomIPs        []string `json:"customIps,omitempty"`
-	HideFlagBanner   bool     `json:"hideFlagBanner,omitempty"`
-	PinnedAt         string   `json:"pinnedAt,omitempty"`
+	DefaultBrowserID   string   `json:"defaultBrowserId"`
+	CustomIPs          []string `json:"customIps,omitempty"`
+	FavoriteIPs        []string `json:"favoriteIps,omitempty"`
+	AutoRefreshSeconds int      `json:"autoRefreshSeconds,omitempty"`
+	HideFlagBanner     bool     `json:"hideFlagBanner,omitempty"`
+	PinnedAt           string   `json:"pinnedAt,omitempty"`
 }
 
 func settingsFilePath() (string, error) {

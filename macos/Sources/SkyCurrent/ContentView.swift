@@ -16,7 +16,8 @@ struct ContentView: View {
             minInspectorWidth: 330,
             idealInspectorWidth: 356,
             maxInspectorWidth: 420,
-            onBuildScanContextMenu: { buildAutoRefreshContextMenu() }
+            onBuildScanContextMenu: { buildAutoRefreshContextMenu() },
+            onBuildColumnsContextMenu: { buildColumnsContextMenu() }
         ) {
             // Main pane: Native macOS Table with system scroll edge effect under Liquid Glass toolbar
             Table(
@@ -357,6 +358,36 @@ struct ContentView: View {
         return menu
     }
 
+    private func buildColumnsContextMenu() -> NSMenu {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+
+        let columns: [(id: String, title: String, alwaysVisible: Bool)] = [
+            ("ip", "Akamai Edge", true),
+            ("location", "Location", false),
+            ("resolver", "Resolver", false),
+            ("edge", "Edge", false),
+            ("originTtfb", "Origin TTFB", false),
+            ("vsTokyo", "vs Tokyo", false),
+        ]
+
+        for col in columns {
+            let item = NSMenuItem(
+                title: col.title,
+                action: #selector(ColumnMenuTarget.toggleColumn(_:)),
+                keyEquivalent: ""
+            )
+            item.target = ColumnMenuTarget.shared
+            item.representedObject = ColumnMenuPayload(store: store, columnID: col.id)
+            let visible = col.alwaysVisible || store.columnCustomization[visibility: col.id] != .hidden
+            item.state = visible ? .on : .off
+            item.isEnabled = !col.alwaysVisible
+            menu.addItem(item)
+        }
+
+        return menu
+    }
+
     // MARK: - Inspector Built-in Toolbar Buttons
 
     @ViewBuilder
@@ -655,5 +686,26 @@ private final class AutoRefreshMenuTarget: NSObject {
         guard let store = sender.representedObject as? SkyCurrentStore,
               let interval = AutoRefreshInterval(rawValue: sender.tag) else { return }
         store.setAutoRefreshInterval(interval)
+    }
+}
+
+private final class ColumnMenuPayload: NSObject {
+    let store: SkyCurrentStore
+    let columnID: String
+
+    init(store: SkyCurrentStore, columnID: String) {
+        self.store = store
+        self.columnID = columnID
+    }
+}
+
+@MainActor
+private final class ColumnMenuTarget: NSObject {
+    static let shared = ColumnMenuTarget()
+
+    @objc func toggleColumn(_ sender: NSMenuItem) {
+        guard let payload = sender.representedObject as? ColumnMenuPayload else { return }
+        let current = payload.store.columnCustomization[visibility: payload.columnID]
+        payload.store.columnCustomization[visibility: payload.columnID] = (current == .hidden) ? .visible : .hidden
     }
 }

@@ -17,6 +17,7 @@ struct SplitInspectorContainer<Main: View, Inspector: View>: NSViewControllerRep
     let idealInspectorWidth: CGFloat
     let maxInspectorWidth: CGFloat
     let onBuildScanContextMenu: () -> NSMenu
+    let onBuildColumnsContextMenu: () -> NSMenu
     @ViewBuilder let main: () -> Main
     @ViewBuilder let inspector: () -> Inspector
 
@@ -29,6 +30,7 @@ struct SplitInspectorContainer<Main: View, Inspector: View>: NSViewControllerRep
             idealInspectorWidth: idealInspectorWidth,
             maxInspectorWidth: maxInspectorWidth,
             onBuildScanContextMenu: onBuildScanContextMenu,
+            onBuildColumnsContextMenu: onBuildColumnsContextMenu,
             onCollapseChanged: { collapsed in
                 DispatchQueue.main.async {
                     if self.isInspectorPresented == collapsed {
@@ -80,6 +82,7 @@ final class SplitHostController<Main: View, Inspector: View>: NSSplitViewControl
     private let inspectorItem: NSSplitViewItem
     private let idealInspectorWidth: CGFloat
     private let onBuildScanContextMenu: () -> NSMenu
+    private let onBuildColumnsContextMenu: () -> NSMenu
     private let onCollapseChanged: (Bool) -> Void
     private let onSetToolbarState: (Bool, Bool, Double, Double, Bool) -> Void
 
@@ -97,6 +100,7 @@ final class SplitHostController<Main: View, Inspector: View>: NSSplitViewControl
         idealInspectorWidth: CGFloat,
         maxInspectorWidth: CGFloat,
         onBuildScanContextMenu: @escaping () -> NSMenu,
+        onBuildColumnsContextMenu: @escaping () -> NSMenu,
         onCollapseChanged: @escaping (Bool) -> Void,
         onSetToolbarState: @escaping (Bool, Bool, Double, Double, Bool) -> Void
     ) {
@@ -104,6 +108,7 @@ final class SplitHostController<Main: View, Inspector: View>: NSSplitViewControl
         self.inspectorHosting = NSHostingController(rootView: inspectorRoot)
         self.idealInspectorWidth = idealInspectorWidth
         self.onBuildScanContextMenu = onBuildScanContextMenu
+        self.onBuildColumnsContextMenu = onBuildColumnsContextMenu
         self.onCollapseChanged = onCollapseChanged
         self.onSetToolbarState = onSetToolbarState
         self.lastAppliedPresented = initiallyPresented
@@ -167,15 +172,36 @@ final class SplitHostController<Main: View, Inspector: View>: NSSplitViewControl
         rightClickMonitor = NSEvent.addLocalMonitorForEvents(matching: .rightMouseDown) { [weak self] event in
             guard let self,
                   let window = self.view.window,
-                  event.window === window,
-                  let hitView = self.findScanToolbarButtonView(atWindowPoint: event.locationInWindow)
+                  event.window === window
             else {
                 return event
             }
-            let menu = self.onBuildScanContextMenu()
-            NSMenu.popUpContextMenu(menu, with: event, for: hitView)
-            return nil
+            if let hitView = self.findScanToolbarButtonView(atWindowPoint: event.locationInWindow) {
+                let menu = self.onBuildScanContextMenu()
+                NSMenu.popUpContextMenu(menu, with: event, for: hitView)
+                return nil
+            }
+            if let headerView = self.findTableHeaderView(atWindowPoint: event.locationInWindow) {
+                let menu = self.onBuildColumnsContextMenu()
+                NSMenu.popUpContextMenu(menu, with: event, for: headerView)
+                return nil
+            }
+            return event
         }
+    }
+
+    private func findTableHeaderView(atWindowPoint pt: NSPoint) -> NSView? {
+        let localPt = mainHosting.view.convert(pt, from: nil)
+        guard mainHosting.view.bounds.contains(localPt) else { return nil }
+        var current: NSView? = mainHosting.view.hitTest(localPt)
+        while let v = current {
+            if v is NSTableHeaderView {
+                return v
+            }
+            if v === mainHosting.view { break }
+            current = v.superview
+        }
+        return nil
     }
 
     private func findScanToolbarButtonView(atWindowPoint pt: NSPoint) -> NSView? {

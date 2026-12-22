@@ -145,15 +145,15 @@ export function renderStatusStrip(actions: StatusStripActions) {
     if (best && current && !current.error) {
       const gain = current.originTtfbMs - best.originTtfbMs;
       if (best.ip !== current.ip && gain >= 8) {
-        verdictEl.innerHTML = `<code>${escapeHtml(best.ip)}</code> is <span class="good">${gain.toFixed(0)} ms faster</span> than System DNS (${current.originTtfbMs.toFixed(0)} ms)`;
+        verdictEl.innerHTML = `${ICONS.globe}<code>${escapeHtml(best.ip)}</code> is <span class="good">${gain.toFixed(0)} ms faster</span> than System DNS (${current.originTtfbMs.toFixed(0)} ms)`;
       } else {
         const over = baseMs > 0 ? current.originTtfbMs - baseMs : 0;
-        verdictEl.innerHTML = `System DNS <strong>${current.originTtfbMs.toFixed(0)} ms</strong> is <span class="good">already optimal</span>${baseMs > 0 ? ` (+${over.toFixed(0)} ms over Tokyo)` : ''}`;
+        verdictEl.innerHTML = `${ICONS.globe}System DNS <strong>${current.originTtfbMs.toFixed(0)} ms</strong> is <span class="good">already optimal</span>${baseMs > 0 ? ` (+${over.toFixed(0)} ms over Tokyo)` : ''}`;
       }
     } else if (best) {
-      verdictEl.innerHTML = `Fastest edge <code>${escapeHtml(best.ip)}</code> at <span class="good">${best.originTtfbMs.toFixed(1)} ms</span>`;
+      verdictEl.innerHTML = `${ICONS.globe}Fastest edge <code>${escapeHtml(best.ip)}</code> at <span class="good">${best.originTtfbMs.toFixed(1)} ms</span>`;
     } else {
-      verdictEl.textContent = state.statusText || 'Ready';
+      verdictEl.innerHTML = `${ICONS.globe}<span>${escapeHtml(state.statusText || 'Ready')}</span>`;
     }
     pill.title = canCycle ? 'Showing System DNS · Click to switch view' : '';
   }

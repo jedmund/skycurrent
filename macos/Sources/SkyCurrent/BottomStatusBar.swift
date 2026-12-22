@@ -205,37 +205,52 @@ struct BottomStatusBar: View {
         if let best = store.bestResult, let cur = store.currentResult, cur.error == nil {
             let gain = cur.originTtfbMs - best.originTtfbMs
             if best.ip != cur.ip && gain >= 8 {
-                HStack(spacing: 4) {
-                    Text(best.ip)
-                        .font(.system(.callout, design: .monospaced).weight(.semibold))
-                    Text("is")
+                HStack(spacing: 6) {
+                    Image(systemName: "globe.asia.australia.fill")
+                        .font(.callout)
                         .foregroundStyle(.secondary)
-                    Text(String(format: "%.0f ms faster", gain))
-                        .fontWeight(.semibold)
-                        .foregroundStyle(windAccentColor)
-                    Text(String(format: "than System DNS (%.0f ms)", cur.originTtfbMs))
-                        .foregroundStyle(.secondary)
+                    HStack(spacing: 4) {
+                        Text(best.ip)
+                            .font(.system(.callout, design: .monospaced).weight(.semibold))
+                        Text("is")
+                            .foregroundStyle(.secondary)
+                        Text(String(format: "%.0f ms faster", gain))
+                            .fontWeight(.semibold)
+                            .foregroundStyle(windAccentColor)
+                        Text(String(format: "than System DNS (%.0f ms)", cur.originTtfbMs))
+                            .foregroundStyle(.secondary)
+                    }
                 }
             } else {
                 let over = (store.baseline?.ttfbMs ?? 0) > 0 ? cur.originTtfbMs - (store.baseline?.ttfbMs ?? 0) : 0
-                HStack(spacing: 4) {
-                    Text("System DNS")
+                HStack(spacing: 6) {
+                    Image(systemName: "globe.asia.australia.fill")
+                        .font(.callout)
                         .foregroundStyle(.secondary)
-                    Text(String(format: "%.0f ms", cur.originTtfbMs))
-                        .fontWeight(.semibold)
-                        .monospacedDigit()
-                    Text("is already optimal")
-                        .fontWeight(.semibold)
-                        .foregroundStyle(windAccentColor)
-                    if over > 0 {
-                        Text(String(format: "(+%.0f ms over Tokyo)", over))
+                    HStack(spacing: 4) {
+                        Text("System DNS")
                             .foregroundStyle(.secondary)
+                        Text(String(format: "%.0f ms", cur.originTtfbMs))
+                            .fontWeight(.semibold)
                             .monospacedDigit()
+                        Text("is already optimal")
+                            .fontWeight(.semibold)
+                            .foregroundStyle(windAccentColor)
+                        if over > 0 {
+                            Text(String(format: "(+%.0f ms over Tokyo)", over))
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                        }
                     }
                 }
             }
         } else {
-            Text(store.statusText).foregroundStyle(.secondary)
+            HStack(spacing: 6) {
+                Image(systemName: "globe.asia.australia.fill")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                Text(store.statusText).foregroundStyle(.secondary)
+            }
         }
     }
 }

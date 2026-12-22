@@ -56,18 +56,18 @@ type dbusMenuItem struct {
 }
 
 type linuxTray struct {
-	app           *App
-	mu            sync.Mutex
-	conn          *dbus.Conn
-	sniProps      *prop.Properties
-	menuProps     *prop.Properties
-	menuRevision  uint32
-	menuPoPIPs    []string
-	menuClearIDs  []string
-	active        bool
-	tooltip       string
-	stopCh        chan struct{}
-	iconPixmaps   []sniPixmap
+	app          *App
+	mu           sync.Mutex
+	conn         *dbus.Conn
+	sniProps     *prop.Properties
+	menuProps    *prop.Properties
+	menuRevision uint32
+	menuPoPIPs   []string
+	menuClearIDs []string
+	active       bool
+	tooltip      string
+	stopCh       chan struct{}
+	iconPixmaps  []sniPixmap
 }
 
 var (

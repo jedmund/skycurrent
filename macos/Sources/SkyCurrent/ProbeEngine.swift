@@ -624,6 +624,8 @@ enum ProbeEngine {
 
 // MARK: - Thread-safe One-Shot Continuation Gate
 
+// Protected internally by `lock`; mutable `claimed` state is only accessed while holding `lock`.
+// swiftlint:disable:next unchecked_concurrency
 private final class OneShotGate: @unchecked Sendable {
     private let lock = NSLock()
     private var claimed = false
@@ -639,6 +641,8 @@ private final class OneShotGate: @unchecked Sendable {
 
 // MARK: - Persistent TLS HTTP/1.1 Keep-Alive Connection via Apple Network.framework
 
+// Serialized by `queue` (dedicated serial DispatchQueue) and sequential async callers per connection.
+// swiftlint:disable:next unchecked_concurrency
 final class WarmTLSConnection: @unchecked Sendable {
     private let connection: NWConnection
     private let queue: DispatchQueue

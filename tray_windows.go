@@ -46,17 +46,17 @@ var (
 )
 
 const (
-	wmNull           = 0x0000
-	wmDestroy        = 0x0002
-	wmCommand        = 0x0111
-	wmLButtonUp      = 0x0202
-	wmLButtonDblClk  = 0x0203
-	wmRButtonUp      = 0x0205
-	wmContextMenu    = 0x007B
-	wmApp            = 0x8000
-	wmTrayCallback   = wmApp + 1
-	wmTrayUpdateTip  = wmApp + 2
-	wmTrayShutdown   = wmApp + 3
+	wmNull          = 0x0000
+	wmDestroy       = 0x0002
+	wmCommand       = 0x0111
+	wmLButtonUp     = 0x0202
+	wmLButtonDblClk = 0x0203
+	wmRButtonUp     = 0x0205
+	wmContextMenu   = 0x007B
+	wmApp           = 0x8000
+	wmTrayCallback  = wmApp + 1
+	wmTrayUpdateTip = wmApp + 2
+	wmTrayShutdown  = wmApp + 3
 
 	nimAdd    = 0x00000000
 	nimModify = 0x00000001
@@ -77,10 +77,10 @@ const (
 
 	idiApplication = 32512
 
-	trayCmdOpen      = 1001
-	trayCmdScan      = 1002
-	trayCmdUnpin     = 1003
-	trayCmdQuit      = 1004
+	trayCmdOpen       = 1001
+	trayCmdScan       = 1002
+	trayCmdUnpin      = 1003
+	trayCmdQuit       = 1004
 	trayCmdPopBase    = 2000
 	trayMaxMenuPoPs   = 12
 	trayCmdClearBase  = 3000

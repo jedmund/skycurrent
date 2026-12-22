@@ -26,32 +26,32 @@ type RouteHealthAlert struct {
 }
 
 type EnvironmentInfo struct {
-	Platform         string               `json:"platform"`
-	DesktopEnv       string               `json:"desktopEnv"`
-	AppVersion       string               `json:"appVersion"`
-	AppBuild         string               `json:"appBuild"`
-	TargetHost       string               `json:"targetHost"`
-	BaselineHost     string               `json:"baselineHost"`
-	PinnedIP         string               `json:"pinnedIp"`
-	PinnedAt         string               `json:"pinnedAt"`
-	HostsPath        string               `json:"hostsPath"`
-	Browsers         []BrowserInfo        `json:"browsers"`
+	Platform           string               `json:"platform"`
+	DesktopEnv         string               `json:"desktopEnv"`
+	AppVersion         string               `json:"appVersion"`
+	AppBuild           string               `json:"appBuild"`
+	TargetHost         string               `json:"targetHost"`
+	BaselineHost       string               `json:"baselineHost"`
+	PinnedIP           string               `json:"pinnedIp"`
+	PinnedAt           string               `json:"pinnedAt"`
+	HostsPath          string               `json:"hostsPath"`
+	Browsers           []BrowserInfo        `json:"browsers"`
 	DefaultBrowserID   string               `json:"defaultBrowserId"`
 	CustomIPs          []string             `json:"customIps"`
 	FavoriteIPs        []string             `json:"favoriteIps"`
 	AutoRefreshSeconds int                  `json:"autoRefreshSeconds"`
 	HideFlagBanner     bool                 `json:"hideFlagBanner"`
-	LaunchAtLogin    bool                 `json:"launchAtLogin"`
-	AccentColor      string               `json:"accentColor"`
-	ActiveRoutes     []ActiveBrowserRoute `json:"activeRoutes"`
-	RouteAlert       *RouteHealthAlert    `json:"routeAlert"`
-	SupportsMica     bool                 `json:"supportsMica"`
+	LaunchAtLogin      bool                 `json:"launchAtLogin"`
+	AccentColor        string               `json:"accentColor"`
+	ActiveRoutes       []ActiveBrowserRoute `json:"activeRoutes"`
+	RouteAlert         *RouteHealthAlert    `json:"routeAlert"`
+	SupportsMica       bool                 `json:"supportsMica"`
 }
 
 type App struct {
 	ctx context.Context
 
-	mu             sync.Mutex
+	mu                 sync.Mutex
 	scanCancel         context.CancelFunc
 	liveCancel         context.CancelFunc
 	healthCancel       context.CancelFunc
@@ -60,15 +60,15 @@ type App struct {
 	customIPs          []string
 	favoriteIPs        []string
 	autoRefreshSeconds int
-	baselineMs     float64
-	lastResults    []ProbeResult
-	cachedBrowsers []BrowserInfo
-	locationCache  map[string]string
-	routeAlert     *RouteHealthAlert
-	scanning       bool
-	quitting       bool
-	activeRoutes   map[string]ActiveBrowserRoute
-	watchStarted   bool
+	baselineMs         float64
+	lastResults        []ProbeResult
+	cachedBrowsers     []BrowserInfo
+	locationCache      map[string]string
+	routeAlert         *RouteHealthAlert
+	scanning           bool
+	quitting           bool
+	activeRoutes       map[string]ActiveBrowserRoute
+	watchStarted       bool
 }
 
 type traySnapshot struct {
@@ -317,26 +317,26 @@ func (a *App) GetEnvironment() EnvironmentInfo {
 	a.refreshTrayTooltip()
 
 	return EnvironmentInfo{
-		Platform:         runtime.GOOS,
-		DesktopEnv:       detectDesktopEnvironment(),
-		AppVersion:       appVersion,
-		AppBuild:         appBuild,
-		TargetHost:       TargetHost,
-		BaselineHost:     AWSBaselineHost,
-		PinnedIP:         pinnedIP,
-		PinnedAt:         pinnedAt,
-		HostsPath:        hostsFilePath(),
+		Platform:           runtime.GOOS,
+		DesktopEnv:         detectDesktopEnvironment(),
+		AppVersion:         appVersion,
+		AppBuild:           appBuild,
+		TargetHost:         TargetHost,
+		BaselineHost:       AWSBaselineHost,
+		PinnedIP:           pinnedIP,
+		PinnedAt:           pinnedAt,
+		HostsPath:          hostsFilePath(),
 		Browsers:           browsers,
 		DefaultBrowserID:   defaultID,
 		CustomIPs:          customCopy,
 		FavoriteIPs:        favCopy,
 		AutoRefreshSeconds: autoRefresh,
 		HideFlagBanner:     settings.HideFlagBanner,
-		LaunchAtLogin:    isLaunchAtLoginEnabled(),
-		AccentColor:      getSystemAccentColor(),
-		ActiveRoutes:     routesList,
-		RouteAlert:       alertCopy,
-		SupportsMica:     supportsWindowsMica(),
+		LaunchAtLogin:      isLaunchAtLoginEnabled(),
+		AccentColor:        getSystemAccentColor(),
+		ActiveRoutes:       routesList,
+		RouteAlert:         alertCopy,
+		SupportsMica:       supportsWindowsMica(),
 	}
 }
 

@@ -1037,7 +1037,7 @@ table.fluent-table {
 
 .hero-ms {
   font-family: var(--font-display);
-  font-size: 32px;
+  font-size: 28px;
   font-weight: 600;
   line-height: 1.1;
   letter-spacing: -0.02em;
@@ -1050,14 +1050,14 @@ table.fluent-table {
 }
 
 .hero-sub {
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
 }
 
 .hero-sub .good {
   color: var(--good-text);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 /* Active Route Banner inside Inspector */
@@ -1106,12 +1106,12 @@ table.fluent-table {
   background: var(--control-bg-hover);
 }
 
-/* Route Breakdown Bar */
+/* Route Breakdown & Samples Cards */
 .section-card {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 11px 12px;
+  gap: 10px;
+  padding: 12px;
   border-radius: var(--radius-card);
   background: var(--card-bg-secondary);
   border: 1px solid var(--stroke-card);
@@ -1121,13 +1121,18 @@ table.fluent-table {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--text-secondary);
+}
+
+.section-cap > span:first-child {
+  color: var(--text-primary);
+  font-weight: 500;
 }
 
 .section-cap strong {
   color: var(--text-primary);
-  font-weight: 600;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1177,7 +1182,7 @@ table.fluent-table {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
 }
@@ -1218,14 +1223,14 @@ table.fluent-table {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
 }
 
 .chart-stats strong {
   color: var(--text-primary);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .details-card {
@@ -1243,7 +1248,7 @@ table.fluent-table {
   align-items: baseline;
   justify-content: space-between;
   gap: 10px;
-  padding: 6px 0;
+  padding: 7px 0;
   border-bottom: 1px solid var(--stroke-divider);
   font-size: 12px;
 }
@@ -1265,7 +1270,7 @@ table.fluent-table {
 
 .detail-value.mono {
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: 12px;
 }
 
 /* Clean Inspector Footer: Accent Split Launch Button */

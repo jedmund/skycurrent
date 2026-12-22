@@ -27,47 +27,20 @@ struct ContentView: View {
                 columnCustomization: $store.columnCustomization
             ) {
                 TableColumn("", value: \.sortFavoriteKey) { row in
-                    Button {
+                    FavoriteStarCell(isFavorite: row.isFavorite) {
                         store.toggleFavorite(row.ip)
-                    } label: {
-                        Image(systemName: row.isFavorite ? "star.fill" : "star")
-                            .font(.system(size: 12))
-                            .foregroundStyle(row.isFavorite ? Color.yellow : Color.secondary.opacity(0.42))
-                            .frame(maxWidth: .infinity, alignment: .center)
                     }
-                    .buttonStyle(.plain)
-                    .help(row.isFavorite ? "Remove from Favorites" : "Add to Favorites")
                 }
                 .width(24)
 
                 TableColumn("Akamai Edge", value: \.ip) { row in
-                    HStack(spacing: 7) {
-                        Text(row.ip)
-                            .font(.system(.body, design: .monospaced))
-                            .fontWeight(.medium)
-                            .foregroundStyle(store.isSlow(row) ? .secondary : .primary)
-
-                        let activeBrowsers = store.activeBrowsers(for: row.ip)
-                        if !activeBrowsers.isEmpty {
-                            HStack(spacing: 3) {
-                                ForEach(activeBrowsers) { b in
-                                    Image(nsImage: b.icon)
-                                        .resizable()
-                                        .interpolation(.high)
-                                        .frame(width: 14, height: 14)
-                                        .help("\(b.name) is currently routed to \(row.ip)")
-                                }
-                            }
-                        }
-
-                        if row.isPinned {
-                            rowBadge("Pinned", color: .orange)
-                        } else if store.bestResult?.ip == row.ip {
-                            rowBadge("Best", color: windAccentColor)
-                        } else if row.isCurrent {
-                            rowBadge("System", color: .blue)
-                        }
-                    }
+                    EdgeAddressCell(
+                        row: row,
+                        isSlow: store.isSlow(row),
+                        isBest: store.bestResult?.ip == row.ip,
+                        activeBrowsers: store.activeBrowsers(for: row.ip),
+                        windAccentColor: windAccentColor
+                    )
                 }
                 .width(min: 165, ideal: 190)
                 .customizationID("ip")
@@ -89,55 +62,24 @@ struct ContentView: View {
                 .customizationID("resolver")
 
                 TableColumn("Edge", value: \.sortEdgeKey) { row in
-                    Group {
-                        if store.retestingIP == row.ip {
-                            ProgressView().controlSize(.mini)
-                        } else if row.error != nil {
-                            Text("—").foregroundStyle(.tertiary)
-                        } else {
-                            Text(String(format: "%.1f ms", row.edgePingMs))
-                                .monospacedDigit()
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    EdgePingCell(row: row, isRetesting: store.retestingIP == row.ip)
                 }
                 .width(min: 64, ideal: 76)
                 .customizationID("edge")
 
                 TableColumn("Origin TTFB", value: \.sortOriginKey) { row in
-                    Group {
-                        if let err = row.error {
-                            Text(err)
-                                .font(.caption)
-                                .foregroundStyle(.red)
-                                .help(err)
-                        } else {
-                            let optimal = store.isOptimal(row)
-                            let slow = store.isSlow(row)
-                            Text(String(format: "%.1f ms", row.originTtfbMs))
-                                .monospacedDigit()
-                                .fontWeight(optimal ? .bold : (slow ? .regular : .semibold))
-                                .foregroundStyle(optimal ? windAccentColor : (slow ? .secondary : .primary))
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    OriginTTFBCell(
+                        row: row,
+                        isOptimal: store.isOptimal(row),
+                        isSlow: store.isSlow(row),
+                        windAccentColor: windAccentColor
+                    )
                 }
                 .width(min: 84, ideal: 94)
                 .customizationID("originTtfb")
 
                 TableColumn("vs Tokyo", value: \.sortDeltaKey) { row in
-                    Group {
-                        if row.error != nil || (store.baseline?.ttfbMs ?? 0) <= 0 {
-                            Text("—").foregroundStyle(.tertiary)
-                        } else {
-                            let delta = row.originTtfbMs - (store.baseline?.ttfbMs ?? 0)
-                            Text(formatDelta(delta))
-                                .monospacedDigit()
-                                .foregroundStyle(delta >= 110 ? Color.orange : .secondary)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    DeltaCell(row: row, baselineMs: store.baseline?.ttfbMs ?? 0)
                 }
                 .width(min: 76, ideal: 88)
                 .customizationID("vsTokyo")
@@ -368,23 +310,9 @@ struct ContentView: View {
 
     // MARK: - Helpers
 
-    private func rowBadge(_ text: String, color: Color) -> some View {
-        Text(text)
-            .font(.system(size: 10, weight: .bold))
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .foregroundStyle(color)
-            .background(color.opacity(0.15), in: Capsule())
-    }
-
     private var windAccentColor: Color {
         colorScheme == .dark
             ? Color(red: 0.24, green: 0.89, blue: 0.54)
             : Color(red: 0.0, green: 0.45, blue: 0.28)
-    }
-
-    private func formatDelta(_ v: Double) -> String {
-        let sign = v > 0 ? "+" : "−"
-        return String(format: "%@%.1f ms", sign, abs(v))
     }
 }

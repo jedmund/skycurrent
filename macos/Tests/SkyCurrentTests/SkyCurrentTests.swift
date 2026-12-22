@@ -4,6 +4,36 @@ import Testing
 
 @Suite("SkyCurrent Native macOS Engine")
 struct SkyCurrentTests {
+    private func sampleResult(
+        ip: String,
+        originMs: Double,
+        edgeMs: Double = 10,
+        isCurrent: Bool = false,
+        isPinned: Bool = false,
+        isFavorite: Bool = false,
+        error: String? = nil
+    ) -> ProbeResult {
+        ProbeResult(
+            ip: ip,
+            sources: ["Quad9"],
+            isCurrent: isCurrent,
+            isPinned: isPinned,
+            isFavorite: isFavorite,
+            edgePingMs: edgeMs,
+            tlsMs: 12,
+            originTtfbMs: originMs,
+            minTtfbMs: originMs,
+            maxTtfbMs: originMs,
+            jitterMs: 0,
+            deltaVsBaselineMs: originMs - 105,
+            originVerified: error == nil,
+            statusCode: error == nil ? 200 : 0,
+            akamaiGrn: "",
+            samples: error == nil ? [originMs] : [],
+            error: error
+        )
+    }
+
     @Test("Hosts file pin, replace, and remove preserves Unix line endings")
     func hostsBlockRoundTrip() {
         let initial = "127.0.0.1 localhost\n::1 localhost\n"
@@ -25,6 +55,87 @@ struct SkyCurrentTests {
         #expect(!ProbeEngine.isValidIPv4("999.1.1.1"))
         #expect(!ProbeEngine.isValidIPv4("game.granbluefantasy.jp"))
         #expect(!ProbeEngine.isValidIPv4(""))
+    }
+
+    @Test("Sorting favorites first and /24 filtering preserve pinned, favorite, and active IPs")
+    func rankingFavoritesAndClusters() {
+        let rows = [
+            sampleResult(ip: "23.10.1.1", originMs: 115),
+            sampleResult(ip: "23.10.1.2", originMs: 145, isFavorite: true),
+            sampleResult(ip: "23.10.1.3", originMs: 160),
+            sampleResult(ip: "23.10.1.4", originMs: 170),
+            sampleResult(ip: "23.10.2.1", originMs: 120, isPinned: true),
+        ]
+
+        let favFirst = RouteRanking.visibleResults(
+            from: rows,
+            sortOrder: [KeyPathComparator(\ProbeResult.sortOriginKey, order: .forward)],
+            options: RouteRanking.Options(
+                sortFavoritesFirst: true,
+                filterMode: .all,
+                pinnedIP: "23.10.2.1",
+                activeBrowserIPs: ["23.10.1.4"]
+            )
+        )
+        #expect(favFirst.first?.ip == "23.10.1.2")
+        #expect(favFirst[1].ip == "23.10.1.1")
+
+        let clusters = RouteRanking.visibleResults(
+            from: rows,
+            sortOrder: [KeyPathComparator(\ProbeResult.sortOriginKey, order: .forward)],
+            options: RouteRanking.Options(
+                sortFavoritesFirst: false,
+                filterMode: .clusters,
+                pinnedIP: "23.10.2.1",
+                activeBrowserIPs: ["23.10.1.4"]
+            )
+        )
+        let keptIPs = Set(clusters.map(\.ip))
+        #expect(keptIPs == Set(["23.10.1.1", "23.10.1.2", "23.10.1.4", "23.10.2.1"]))
+        #expect(!keptIPs.contains("23.10.1.3"))
+    }
+
+    @Test("Route health evaluator detects unreachable pins, degraded routes, and healthy routes")
+    func routeHealthEvaluation() {
+        let rows = [
+            sampleResult(ip: "23.1.1.1", originMs: 118),
+            sampleResult(ip: "23.1.1.2", originMs: 170),
+            sampleResult(ip: "23.1.1.3", originMs: 132),
+            sampleResult(ip: "23.1.1.4", originMs: 0, error: "Timed out"),
+        ]
+
+        let criticalPin = RouteHealthEvaluator.evaluate(
+            results: rows,
+            pinnedIP: "23.1.1.4",
+            pinnedAgeLabel: "Pinned 2h ago",
+            activeRoutes: []
+        )
+        #expect(criticalPin?.severity == .critical)
+        #expect(criticalPin?.isHostsPin == true)
+
+        let degradedBrowser = RouteHealthEvaluator.evaluate(
+            results: rows,
+            pinnedIP: nil,
+            pinnedAgeLabel: nil,
+            activeRoutes: [RouteHealthEvaluator.WatchedRoute(name: "Vivaldi", ip: "23.1.1.2")]
+        )
+        #expect(degradedBrowser?.severity == .warning)
+        #expect(degradedBrowser?.isHostsPin == false)
+
+        let healthy = RouteHealthEvaluator.evaluate(
+            results: rows,
+            pinnedIP: nil,
+            pinnedAgeLabel: nil,
+            activeRoutes: [RouteHealthEvaluator.WatchedRoute(name: "Vivaldi", ip: "23.1.1.3")]
+        )
+        #expect(healthy == nil)
+    }
+
+    @Test("Math helpers compute median and round to tenths")
+    func mathHelpers() {
+        #expect(ProbeEngine.medianValue([30, 10, 20]) == 20)
+        #expect(ProbeEngine.medianValue([40, 10, 30, 20]) == 25)
+        #expect(ProbeEngine.round1(123.456) == 123.5)
     }
 
     @Test("Live AWS Tokyo baseline and Akamai edge discovery work via Network.framework")

@@ -17,9 +17,9 @@ enum FilterMode: String, CaseIterable, Identifiable {
 }
 
 enum AppDisplayMode: String, CaseIterable, Identifiable {
-    case menuBarOnly = "menuBarOnly"
-    case dockAndMenuBar = "dockAndMenuBar"
-    case dockOnly = "dockOnly"
+    case menuBarOnly
+    case dockAndMenuBar
+    case dockOnly
 
     static let userDefaultsKey = "appDisplayMode"
 

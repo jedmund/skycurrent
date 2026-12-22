@@ -1,0 +1,108 @@
+import Foundation
+
+enum RouteRanking {
+    struct Options: Sendable {
+        let sortFavoritesFirst: Bool
+        let filterMode: FilterMode
+        let pinnedIP: String?
+        let activeBrowserIPs: Set<String>
+    }
+
+    static func visibleResults(
+        from results: [ProbeResult],
+        sortOrder: [KeyPathComparator<ProbeResult>],
+        options: Options
+    ) -> [ProbeResult] {
+        var effectiveOrder = sortOrder
+        effectiveOrder.append(KeyPathComparator(\ProbeResult.sortOriginKey, order: .forward))
+
+        let sorted: [ProbeResult]
+        if options.sortFavoritesFirst {
+            let favs = results.filter(\.isFavorite).sorted(using: effectiveOrder)
+            let rest = results.filter { !$0.isFavorite }.sorted(using: effectiveOrder)
+            sorted = favs + rest
+        } else {
+            sorted = results.sorted(using: effectiveOrder)
+        }
+
+        if options.filterMode == .all {
+            return sorted
+        }
+        var seen: Set<String> = []
+        var filtered: [ProbeResult] = []
+        for item in sorted {
+            let prefix = item.subnetPrefix
+            if !seen.contains(prefix)
+                || item.ip == options.pinnedIP
+                || item.isFavorite
+                || options.activeBrowserIPs.contains(item.ip)
+            {
+                seen.insert(prefix)
+                filtered.append(item)
+            }
+        }
+        return filtered
+    }
+}
+
+enum RouteHealthEvaluator {
+    struct WatchedRoute: Sendable {
+        let name: String
+        let ip: String
+    }
+
+    static func evaluate(
+        results: [ProbeResult],
+        pinnedIP: String?,
+        pinnedAgeLabel: String?,
+        activeRoutes: [WatchedRoute]
+    ) -> RouteHealthAlert? {
+        let best = results
+            .filter { $0.error == nil && $0.originTtfbMs > 0 }
+            .min(by: { $0.originTtfbMs < $1.originTtfbMs })
+
+        if let pinned = pinnedIP, let pinnedRes = results.first(where: { $0.ip == pinned }) {
+            if pinnedRes.error != nil {
+                return RouteHealthAlert(
+                    ip: pinned,
+                    severity: .critical,
+                    message: "Pinned hosts IP \(pinned) is unreachable — unpin or switch PoP",
+                    isHostsPin: true
+                )
+            }
+            if let best, best.ip != pinned, (pinnedRes.originTtfbMs - best.originTtfbMs) >= 45 {
+                let ageNote = pinnedAgeLabel.map { " (\($0.lowercased()))" } ?? ""
+                let diff = pinnedRes.originTtfbMs - best.originTtfbMs
+                return RouteHealthAlert(
+                    ip: pinned,
+                    severity: .warning,
+                    message: String(format: "Pinned %@%@ is %.0f ms slower than %@", pinned, ageNote, diff, best.ip),
+                    isHostsPin: true
+                )
+            }
+        }
+
+        for route in activeRoutes {
+            guard let res = results.first(where: { $0.ip == route.ip }) else { continue }
+            if res.error != nil {
+                return RouteHealthAlert(
+                    ip: route.ip,
+                    severity: .critical,
+                    message: "\(route.name)'s PoP (\(route.ip)) stopped responding",
+                    isHostsPin: false
+                )
+            }
+            if let best, best.ip != route.ip, (res.originTtfbMs - best.originTtfbMs) >= 45 {
+                let diff = res.originTtfbMs - best.originTtfbMs
+                return RouteHealthAlert(
+                    ip: route.ip,
+                    severity: .warning,
+                    message: String(format: "%@ (%@) is %.0f ms slower than %@", route.name, route.ip, diff, best.ip),
+                    isHostsPin: false
+                )
+            }
+        }
+
+        return nil
+    }
+}

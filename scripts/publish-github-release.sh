@@ -1,6 +1,7 @@
 #!/bin/sh
 # Publish a GitHub release for a tag that GitLab has already mirrored.
 # Usage: publish-github-release.sh <tag> <dist-dir>
+# <dist-dir> holds the built files, SHA256SUMS.txt, and RELEASE_NOTES.md.
 # Needs gh, authenticated through GH_TOKEN or `gh auth login`.
 set -eu
 
@@ -13,6 +14,9 @@ set -- \
   "$DIST/SkyCurrent-windows-amd64.exe" \
   "$DIST/SkyCurrent-linux-amd64.tar.gz" \
   "$DIST/SHA256SUMS.txt"
+
+NOTES="$DIST/RELEASE_NOTES.md"
+[ -s "$NOTES" ] || { echo "Missing $NOTES. Create it with release-notes.sh." >&2; exit 1; }
 
 (cd "$DIST" && sha256sum -c SHA256SUMS.txt)
 
@@ -32,8 +36,9 @@ done
 
 if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
   gh release upload "$TAG" "$@" --repo "$REPO" --clobber
+  gh release edit "$TAG" --repo "$REPO" --notes-file "$NOTES"
 else
   gh release create "$TAG" "$@" --repo "$REPO" --verify-tag \
     --title "SkyCurrent $TAG" \
-    --notes "SkyCurrent $TAG for macOS (Apple Silicon), Windows (x64), and Linux (GNOME & KDE Plasma, x64)."
+    --notes-file "$NOTES"
 fi

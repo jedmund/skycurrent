@@ -83,6 +83,10 @@ Run focused validation for the platforms you touched and report what ran and pas
 - Cut releases with `./scripts/release.sh` (pushes a `v*` tag that builds macOS, Windows, and Linux and publishes to GitLab and GitHub via `.gitlab-ci.yml`).
 - `feat`, `fix`, `perf`, and `style` subjects appear in the release notes, so write them for users. Use `refactor`, `chore`, `docs`, `ci`, or `test` for everything else. Preview the next release with `./scripts/release-notes.sh next HEAD`.
 
+### macOS signing
+
+Release builds are signed with the Developer ID certificate in the Mac runner's login keychain, then notarized by `scripts/notarize-macos.sh`. That needs three protected CI variables: `ASC_KEY_ID`, `ASC_ISSUER_ID`, and `ASC_KEY_PATH` (type **File**). The release stops if either step fails. Local builds are signed ad hoc.
+
 ### Versioning
 
 | Bump | When | Command |

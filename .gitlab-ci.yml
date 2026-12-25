@@ -30,8 +30,11 @@ test:go:
     - go test -tags webkit2_41 -count=1 -skip TestLiveDiscoveryAndBaseline ./...
 
 # macOS Apple Silicon (native SwiftUI Liquid Glass .app)
+# Signed with the Developer ID certificate on the runner and notarized with the ASC_* CI variables
 build:macos:
   stage: build
+  variables:
+    MACOS_SIGN_IDENTITY: "Developer ID Application"
   tags:
     - macos
   rules:
@@ -42,8 +45,7 @@ build:macos:
     - PKG_VERSION="${CI_COMMIT_TAG#v}"
     - echo "Building macOS app for tag ${CI_COMMIT_TAG} (v${APP_VERSION} build ${APP_BUILD})"
     - ./scripts/build-macos.sh --no-bump
-    - mkdir -p dist
-    - ditto -c -k --sequesterRsrc --keepParent build/bin/SkyCurrent.app dist/SkyCurrent-macos-arm64.zip
+    - ./scripts/notarize-macos.sh build/bin/SkyCurrent.app dist/SkyCurrent-macos-arm64.zip
     - |
       curl --fail --silent --show-error \
         --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \

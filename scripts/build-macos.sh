@@ -80,6 +80,12 @@ cat > "$CONTENTS_DIR/Info.plist" <<PLIST
 </plist>
 PLIST
 
-codesign --force --deep --sign - "$APP_BUNDLE" >/dev/null 2>&1 || true
+# Releases set MACOS_SIGN_IDENTITY. Local builds are signed ad hoc.
+if [ -n "${MACOS_SIGN_IDENTITY:-}" ]; then
+  codesign --force --options runtime --timestamp --sign "$MACOS_SIGN_IDENTITY" "$APP_BUNDLE"
+  codesign --verify --strict --verbose=2 "$APP_BUNDLE"
+else
+  codesign --force --deep --sign - "$APP_BUNDLE" >/dev/null 2>&1 || true
+fi
 echo "Built native macOS app v${APP_VERSION} (${APP_BUILD}) at: $APP_BUNDLE"
 ls -lh "$MACOS_BIN_DIR/SkyCurrent"

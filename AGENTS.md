@@ -48,4 +48,4 @@ GitHub (`jedmund/skycurrent`) is a push mirror of `main` and tags. Never push th
 - Conventional Commits (`type(scope): summary`), short subject, terse body saying why.
 - No AI or tool attribution (`Co-Authored-By`, session trailers) in commits or MR descriptions.
 - Never pass `--no-verify` or `--no-gpg-sign`.
-- Never publish a release tag (`./scripts/release.sh`) without being asked.
+- Never publish a release tag (`./scripts/release.sh`) without being asked. Confirm the version number with the user first, and default to a patch (see Versioning in [CONTRIBUTING.md](CONTRIBUTING.md)).

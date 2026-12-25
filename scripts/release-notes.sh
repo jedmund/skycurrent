@@ -1,23 +1,25 @@
 #!/bin/sh
 # Print release notes for a tag, with a changelog built from Conventional Commits.
-# Usage: release-notes.sh <tag>
+# Usage: release-notes.sh <tag> [ref]
+# Pass a ref such as HEAD to preview a tag that does not exist yet.
 # Lists feat, fix, perf, and style commits since the previous version tag.
 set -eu
 
-TAG="${1:?usage: release-notes.sh <tag>}"
+TAG="${1:?usage: release-notes.sh <tag> [ref]}"
+REF="${2:-$TAG}"
 REPO_URL="https://github.com/${GITHUB_REPO:-jedmund/skycurrent}"
 
-git rev-parse --verify --quiet "$TAG^{commit}" >/dev/null || {
-  echo "Unknown tag: $TAG" >&2
+git rev-parse --verify --quiet "$REF^{commit}" >/dev/null || {
+  echo "Unknown ref: $REF" >&2
   exit 1
 }
 
 echo "SkyCurrent $TAG for macOS (Apple Silicon), Windows (x64), and Linux (GNOME & KDE Plasma, x64)."
 
-PREVIOUS="$(git describe --tags --abbrev=0 --match 'v*' "$TAG^" 2>/dev/null || true)"
+PREVIOUS="$(git describe --tags --abbrev=0 --match 'v*' "$REF^" 2>/dev/null || true)"
 [ -n "$PREVIOUS" ] || exit 0
 
-git log --reverse --no-merges --format='%s' "$PREVIOUS..$TAG" | awk '
+git log --reverse --no-merges --format='%s' "$PREVIOUS..$REF" | awk '
   BEGIN {
     platform["macos"] = "macOS"
     platform["windows"] = "Windows"

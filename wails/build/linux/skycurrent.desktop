@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=SkyCurrent
-GenericName=Akamai Edge PoP Finder
+GenericName=Akamai Edge Node Finder
 Comment=Discover and benchmark Akamai edge nodes for Granblue Fantasy
 Exec=skycurrent
 Icon=skycurrent

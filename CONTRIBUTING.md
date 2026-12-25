@@ -1,6 +1,6 @@
 # Contributing to SkyCurrent
 
-SkyCurrent is a cross-platform desktop app for finding faster Akamai edge PoPs for Granblue Fantasy (`game.granbluefantasy.jp`) and routing browsers through them.
+SkyCurrent is a cross-platform desktop app for finding faster Akamai edge nodes for Granblue Fantasy (`game.granbluefantasy.jp`) and routing browsers through them.
 
 ## Architecture and platform parity
 

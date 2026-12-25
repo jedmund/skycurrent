@@ -172,7 +172,7 @@ func quitBrowserGracefully(browser BrowserInfo) error {
 	return fmt.Errorf("%s did not exit in time; please close it and try again", browser.Name)
 }
 
-func launchBrowserWithPoP(browser BrowserInfo, ip string, hideFlagBanner bool) error {
+func launchBrowserWithNode(browser BrowserInfo, ip string, hideFlagBanner bool) error {
 	appBundle := appBundleFromPath(browser.Path)
 	args := []string{
 		"-a", appBundle,

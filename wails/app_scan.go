@@ -107,7 +107,7 @@ func (a *App) RunScan() (ScanSummary, error) {
 
 	emit("scan:progress", ScanProgress{
 		Phase:   "discover",
-		Message: "Measuring AWS Tokyo baseline and discovering Akamai PoPs...",
+		Message: "Measuring AWS Tokyo baseline and discovering Akamai nodes...",
 	})
 
 	var baseline BaselineResult
@@ -187,7 +187,7 @@ func (a *App) RunScan() (ScanSummary, error) {
 				Phase:     "probe",
 				Completed: doneCount,
 				Total:     total,
-				Message:   fmt.Sprintf("Tested %d of %d PoPs...", doneCount, total),
+				Message:   fmt.Sprintf("Tested %d of %d nodes...", doneCount, total),
 			})
 		}()
 	}
@@ -225,7 +225,7 @@ func (a *App) RunScan() (ScanSummary, error) {
 		Phase:     "done",
 		Completed: total,
 		Total:     total,
-		Message:   fmt.Sprintf("Finished testing %d Akamai PoPs", total),
+		Message:   fmt.Sprintf("Finished testing %d Akamai nodes", total),
 	})
 
 	return summary, nil

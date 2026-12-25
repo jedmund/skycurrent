@@ -55,7 +55,7 @@ struct SkyCurrentApp: App {
             }
 
             CommandMenu("Route") {
-                Button("Scan Akamai PoPs") {
+                Button("Scan Akamai Nodes") {
                     store.startScan()
                 }
                 .keyboardShortcut("r", modifiers: .command)

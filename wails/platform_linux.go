@@ -198,7 +198,7 @@ func setLaunchAtLogin(enabled bool) error {
 	desktop := fmt.Sprintf(`[Desktop Entry]
 Type=Application
 Name=SkyCurrent
-Comment=Granblue Fantasy Akamai edge PoP finder
+Comment=Granblue Fantasy Akamai edge node finder
 Exec=%s
 Icon=skycurrent
 Terminal=false
@@ -519,7 +519,7 @@ func quitBrowserGracefully(browser BrowserInfo) error {
 	return fmt.Errorf("%s did not exit in time; please close it and try again", browser.Name)
 }
 
-func launchBrowserWithPoP(browser BrowserInfo, ip string, hideFlagBanner bool) error {
+func launchBrowserWithNode(browser BrowserInfo, ip string, hideFlagBanner bool) error {
 	flagArgs := []string{
 		fmt.Sprintf("--host-resolver-rules=MAP %s %s", TargetHost, ip),
 	}

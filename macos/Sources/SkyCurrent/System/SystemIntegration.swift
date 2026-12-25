@@ -154,7 +154,7 @@ enum SystemIntegration {
     }
 
     /// Inspects currently running Chromium browser processes for `--host-resolver-rules=MAP game.granbluefantasy.jp <IP>`
-    /// so SkyCurrent can detect active PoP routes even across app restarts.
+    /// so SkyCurrent can detect active node routes even across app restarts.
     @MainActor
     static func detectActiveBrowserRoutes(browsers: [BrowserApp]) -> [String: ActiveBrowserRoute] {
         var active: [String: ActiveBrowserRoute] = [:]

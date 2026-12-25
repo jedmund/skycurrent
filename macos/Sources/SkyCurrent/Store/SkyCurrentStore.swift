@@ -431,7 +431,7 @@ final class SkyCurrentStore {
                 if Task.isCancelled { return }
                 self.statusText = self.scannedAtText.isEmpty
                     ? "Ready"
-                    : "Scanned \(self.results.count) Akamai PoPs at \(self.scannedAtText)"
+                    : "Scanned \(self.results.count) Akamai nodes at \(self.scannedAtText)"
                 self.statusIsError = false
                 self.statusIsPositive = false
             }

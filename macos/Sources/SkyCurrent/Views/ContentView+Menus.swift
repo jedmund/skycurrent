@@ -76,7 +76,7 @@ extension ContentView {
         menu.addItem(scanNow)
 
         menu.addItem(.separator())
-        menu.addItem(NSMenuItem.sectionHeader(title: "Auto-Refresh PoPs"))
+        menu.addItem(NSMenuItem.sectionHeader(title: "Auto-Refresh Nodes"))
 
         for interval in AutoRefreshInterval.allCases {
             let item = NSMenuItem(

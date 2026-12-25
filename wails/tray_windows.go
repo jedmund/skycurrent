@@ -81,8 +81,8 @@ const (
 	trayCmdScan       = 1002
 	trayCmdUnpin      = 1003
 	trayCmdQuit       = 1004
-	trayCmdPopBase    = 2000
-	trayMaxMenuPoPs   = 12
+	trayCmdNodeBase   = 2000
+	trayMaxMenuNodes  = 12
 	trayCmdClearBase  = 3000
 	trayMaxMenuClears = 8
 )
@@ -141,7 +141,7 @@ type windowsTray struct {
 	hIcon             uintptr
 	ownIcon           bool
 	taskbarCreatedMsg uint32
-	menuPoPIPs        []string
+	menuNodeIPs       []string
 	menuClearIDs      []string
 	active            bool
 	tooltip           string
@@ -391,7 +391,7 @@ func (t *windowsTray) showContextMenu() {
 	// Header summary
 	header := "SkyCurrent"
 	if snap.Scanning {
-		header = "SkyCurrent — Scanning Akamai PoPs..."
+		header = "SkyCurrent — Scanning Akamai nodes..."
 	} else if snap.BaselineMs > 0 {
 		header = fmt.Sprintf("SkyCurrent — AWS Tokyo %.1f ms", snap.BaselineMs)
 	}
@@ -407,49 +407,49 @@ func (t *windowsTray) showContextMenu() {
 	if snap.Scanning {
 		scanFlags |= mfDisabled | mfGrayed
 	}
-	appendMenuText(hMenu, scanFlags, trayCmdScan, "Scan Akamai PoPs")
+	appendMenuText(hMenu, scanFlags, trayCmdScan, "Scan Akamai Nodes")
 
-	// Top PoPs quick launch
-	var popIPs []string
-	if len(snap.TopPoPs) > 0 {
+	// Top nodes quick launch
+	var nodeIPs []string
+	if len(snap.TopNodes) > 0 {
 		procAppendMenuW.Call(hMenu, mfSeparator, 0, 0)
 		if snap.DefaultBrowserName != "" {
 			appendMenuText(hMenu, mfString|mfDisabled|mfGrayed, 0, fmt.Sprintf("Launch %s routed to:", snap.DefaultBrowserName))
 		}
-		for i, pop := range snap.TopPoPs {
-			if i >= trayMaxMenuPoPs {
+		for i, node := range snap.TopNodes {
+			if i >= trayMaxMenuNodes {
 				break
 			}
-			popIPs = append(popIPs, pop.IP)
+			nodeIPs = append(nodeIPs, node.IP)
 			var tags []string
-			if pop.IP == snap.PinnedIP {
+			if node.IP == snap.PinnedIP {
 				tags = append(tags, "Pinned")
-			} else if snap.FavoriteIPs[pop.IP] {
+			} else if snap.FavoriteIPs[node.IP] {
 				tags = append(tags, "★")
-			} else if pop.IP == snap.BestIP {
+			} else if node.IP == snap.BestIP {
 				tags = append(tags, "Best")
-			} else if pop.IsCurrent {
+			} else if node.IsCurrent {
 				tags = append(tags, "System")
 			}
 			locPart := ""
-			if pop.Location != "" {
-				locPart = "  ·  " + pop.Location
+			if node.Location != "" {
+				locPart = "  ·  " + node.Location
 			}
 			var label string
-			if pop.Error != "" {
-				label = fmt.Sprintf("%s%s  (error)", pop.IP, locPart)
+			if node.Error != "" {
+				label = fmt.Sprintf("%s%s  (error)", node.IP, locPart)
 			} else {
-				label = fmt.Sprintf("%s%s  (%.1f ms)", pop.IP, locPart, pop.OriginTTFBMs)
+				label = fmt.Sprintf("%s%s  (%.1f ms)", node.IP, locPart, node.OriginTTFBMs)
 			}
 			if len(tags) > 0 {
 				label += "  [" + strings.Join(tags, ", ") + "]"
 			}
-			appendMenuText(hMenu, mfString, uintptr(trayCmdPopBase+i), label)
+			appendMenuText(hMenu, mfString, uintptr(trayCmdNodeBase+i), label)
 		}
 	}
 
 	t.mu.Lock()
-	t.menuPoPIPs = popIPs
+	t.menuNodeIPs = nodeIPs
 	t.mu.Unlock()
 
 	// Active browser routes & hosts pin
@@ -496,12 +496,12 @@ func (t *windowsTray) handleCommand(cmdID int) {
 		}()
 	case cmdID == trayCmdQuit:
 		t.app.QuitApp()
-	case cmdID >= trayCmdPopBase && cmdID < trayCmdPopBase+trayMaxMenuPoPs:
-		idx := cmdID - trayCmdPopBase
+	case cmdID >= trayCmdNodeBase && cmdID < trayCmdNodeBase+trayMaxMenuNodes:
+		idx := cmdID - trayCmdNodeBase
 		t.mu.Lock()
 		var ip string
-		if idx >= 0 && idx < len(t.menuPoPIPs) {
-			ip = t.menuPoPIPs[idx]
+		if idx >= 0 && idx < len(t.menuNodeIPs) {
+			ip = t.menuNodeIPs[idx]
 		}
 		t.mu.Unlock()
 		if ip != "" {

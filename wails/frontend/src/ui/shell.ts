@@ -29,8 +29,8 @@ export function mountShell(actions: ShellActions) {
           <div class="baseline-caption" id="baseline-caption">game.granbluefantasy.jp</div>
         </div>
         <div class="cmd-center">
-          <div class="fluent-segmented" role="tablist" aria-label="Filter PoPs">
-            <button class="fluent-seg-btn active" id="seg-all" type="button" role="tab">All PoPs</button>
+          <div class="fluent-segmented" role="tablist" aria-label="Filter nodes">
+            <button class="fluent-seg-btn active" id="seg-all" type="button" role="tab">All Nodes</button>
             <button class="fluent-seg-btn" id="seg-clusters" type="button" role="tab">Best per /24</button>
           </div>
         </div>
@@ -38,7 +38,7 @@ export function mountShell(actions: ShellActions) {
           <button class="cmd-btn icon-only" id="custom-ip-btn" type="button" title="Test custom Akamai edge IP (Ctrl+Shift+I)">
             ${ICONS.plus}
           </button>
-          <button class="cmd-btn standard" id="scan-btn" type="button" title="Scan Akamai PoPs (Ctrl+R)">
+          <button class="cmd-btn standard" id="scan-btn" type="button" title="Scan Akamai nodes (Ctrl+R)">
             ${ICONS.refresh}<span>Scan</span>
           </button>
           <button class="cmd-btn icon-only" id="settings-btn" type="button" title="Settings (Ctrl+,)">

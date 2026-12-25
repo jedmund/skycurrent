@@ -38,7 +38,7 @@ func evaluateRouteHealth(results []ProbeResult, pinnedIP string, routes []Active
 					IP:         pinnedIP,
 					Severity:   "critical",
 					PillText:   "Unreachable",
-					Message:    fmt.Sprintf("Pinned hosts IP %s is unreachable — unpin or switch PoP", pinnedIP),
+					Message:    fmt.Sprintf("Pinned hosts IP %s is unreachable — unpin or switch node", pinnedIP),
 					IsHostsPin: true,
 				}
 			}
@@ -65,7 +65,7 @@ func evaluateRouteHealth(results []ProbeResult, pinnedIP string, routes []Active
 				IP:         rt.IP,
 				Severity:   "critical",
 				PillText:   "Unreachable",
-				Message:    fmt.Sprintf("%s's PoP (%s) stopped responding", rt.Browser.Name, rt.IP),
+				Message:    fmt.Sprintf("%s's node (%s) stopped responding", rt.Browser.Name, rt.IP),
 				IsHostsPin: false,
 			}
 		}
@@ -215,7 +215,7 @@ func (a *App) runRouteHealthCheck(ctx context.Context) {
 				IP:         t.ip,
 				Severity:   "critical",
 				PillText:   "Unreachable",
-				Message:    fmt.Sprintf("%s (%s) stopped responding — switch PoP", t.label, t.ip),
+				Message:    fmt.Sprintf("%s (%s) stopped responding — switch node", t.label, t.ip),
 				IsHostsPin: t.isHostsPin,
 			})
 			return
@@ -369,7 +369,7 @@ func (a *App) LaunchBrowser(browserID string, ip string) (string, error) {
 		choice, err := wailsRuntime.MessageDialog(a.ctx, wailsRuntime.MessageDialogOptions{
 			Type:          wailsRuntime.QuestionDialog,
 			Title:         fmt.Sprintf("Restart %s?", selected.Name),
-			Message:       fmt.Sprintf("%s is currently running. Chromium browsers only apply custom Akamai PoP routing when launched fresh.\n\nQuit and relaunch %s with your default profile routed to %s?", selected.Name, selected.Name, cleanIP),
+			Message:       fmt.Sprintf("%s is currently running. Chromium browsers only apply custom Akamai node routing when launched fresh.\n\nQuit and relaunch %s with your default profile routed to %s?", selected.Name, selected.Name, cleanIP),
 			Buttons:       []string{restartLabel, "Cancel"},
 			DefaultButton: restartLabel,
 			CancelButton:  "Cancel",
@@ -387,7 +387,7 @@ func (a *App) LaunchBrowser(browserID string, ip string) (string, error) {
 	}
 
 	settings := loadSettings()
-	if err := launchBrowserWithPoP(*selected, cleanIP, settings.HideFlagBanner); err != nil {
+	if err := launchBrowserWithNode(*selected, cleanIP, settings.HideFlagBanner); err != nil {
 		return "", err
 	}
 
@@ -453,7 +453,7 @@ func (a *App) ClearBrowserOverride(browserID string) (string, error) {
 		choice, err := wailsRuntime.MessageDialog(a.ctx, wailsRuntime.MessageDialogOptions{
 			Type:          wailsRuntime.QuestionDialog,
 			Title:         fmt.Sprintf("Reset %s routing?", target.Name),
-			Message:       fmt.Sprintf("Quit and relaunch %s with your default profile and normal DNS (no SkyCurrent PoP override)?", target.Name),
+			Message:       fmt.Sprintf("Quit and relaunch %s with your default profile and normal DNS (no SkyCurrent node override)?", target.Name),
 			Buttons:       []string{relaunchLabel, "Cancel"},
 			DefaultButton: relaunchLabel,
 			CancelButton:  "Cancel",

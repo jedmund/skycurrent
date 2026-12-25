@@ -1,6 +1,6 @@
 # Working on SkyCurrent
 
-Cross-platform desktop utility for discovering, benchmarking, and routing Granblue Fantasy (`game.granbluefantasy.jp`) across Akamai edge PoPs.
+Cross-platform desktop utility for discovering, benchmarking, and routing Granblue Fantasy (`game.granbluefantasy.jp`) across Akamai edge nodes.
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) for the full code, UI, and validation rules.
 

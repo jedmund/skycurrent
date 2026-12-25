@@ -32,7 +32,7 @@ func buildAppMenu(app *App) *menu.Menu {
 	m.Append(menu.EditMenu())
 
 	actions := m.AddSubmenu("Actions")
-	actions.AddText("Scan Akamai PoPs", keys.CmdOrCtrl("r"), func(_ *menu.CallbackData) {
+	actions.AddText("Scan Akamai Nodes", keys.CmdOrCtrl("r"), func(_ *menu.CallbackData) {
 		if app.ctx != nil {
 			wailsRuntime.EventsEmit(app.ctx, "menu:scan")
 		}
@@ -99,7 +99,7 @@ func main() {
 			WindowIsTranslucent:  false,
 			About: &mac.AboutInfo{
 				Title:   "SkyCurrent",
-				Message: "Granblue Fantasy Akamai edge PoP finder & latency tester.",
+				Message: "Granblue Fantasy Akamai edge node finder & latency tester.",
 				Icon:    appIcon,
 			},
 		},

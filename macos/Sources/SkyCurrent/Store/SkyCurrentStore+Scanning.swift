@@ -42,7 +42,7 @@ extension SkyCurrentStore {
         userPickedIP = false
         scanCompleted = 0
         scanTotal = 0
-        scanPhaseMessage = "Measuring AWS Tokyo baseline and discovering Akamai PoPs…"
+        scanPhaseMessage = "Measuring AWS Tokyo baseline and discovering Akamai nodes…"
         setStatus(scanPhaseMessage)
 
         let pinned = SystemIntegration.readPinnedIP()
@@ -99,7 +99,7 @@ extension SkyCurrentStore {
         evaluateScannedRouteHealth()
         reconcileHealthMonitor()
         reconcileAutoRefreshTimer()
-        setStatus("Scanned \(results.count) Akamai PoPs at \(scannedAtText)")
+        setStatus("Scanned \(results.count) Akamai nodes at \(scannedAtText)")
     }
 
     private func benchmarkCandidates(_ candidates: [EdgeCandidate], baselineMs: Double) async {
@@ -118,7 +118,7 @@ extension SkyCurrentStore {
                 if Task.isCancelled { break }
                 upsertResult(res)
                 scanCompleted += 1
-                scanPhaseMessage = "Tested \(scanCompleted) of \(scanTotal) PoPs…"
+                scanPhaseMessage = "Tested \(scanCompleted) of \(scanTotal) nodes…"
                 setStatus(scanPhaseMessage)
 
                 if !userPickedIP {

@@ -96,7 +96,7 @@ extension SkyCurrentStore {
                     ip: target.ip,
                     severity: .critical,
                     pillText: "Unreachable",
-                    message: "\(target.label) (\(target.ip)) stopped responding — switch PoP",
+                    message: "\(target.label) (\(target.ip)) stopped responding — switch node",
                     isHostsPin: target.isHostsPin
                 )
                 return
@@ -169,7 +169,7 @@ extension SkyCurrentStore {
         alert.messageText = "Reset \(browser.name) routing?"
         alert.informativeText =
             "Quit and relaunch \(browser.name) with your default profile and normal DNS " +
-            "(no SkyCurrent PoP override)?"
+            "(no SkyCurrent node override)?"
         alert.addButton(withTitle: "Relaunch \(browser.name)")
         alert.addButton(withTitle: "Cancel")
         guard alert.runModal() == .alertFirstButtonReturn else { return }

@@ -354,7 +354,7 @@ enum ProbeEngine {
         }
     }
 
-    // MARK: - PoP Geolocation (Batch HTTPS via GeoJS)
+    // MARK: - Node Geolocation (Batch HTTPS via GeoJS)
 
     static func lookupLocations(ips: [String]) async -> [String: String] {
         let valid = Array(Set(ips.filter { isValidIPv4($0) })).sorted()

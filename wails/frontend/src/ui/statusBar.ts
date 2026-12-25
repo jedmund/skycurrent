@@ -49,11 +49,6 @@ export function renderCommandBar() {
   }
 }
 
-export function renderFilterButtons() {
-  document.getElementById('seg-all')?.classList.toggle('active', state.filterMode === 'all');
-  document.getElementById('seg-clusters')?.classList.toggle('active', state.filterMode === 'clusters');
-}
-
 export function renderProgress() {
   const fill = document.getElementById('scan-progress-fill');
   if (!fill) return;

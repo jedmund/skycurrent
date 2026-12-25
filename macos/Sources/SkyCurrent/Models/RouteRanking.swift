@@ -3,7 +3,7 @@ import Foundation
 enum RouteRanking {
     struct Options: Sendable {
         let sortFavoritesFirst: Bool
-        let filterMode: FilterMode
+        let hideSimilar: Bool
         let pinnedIP: String?
         let activeBrowserIPs: Set<String>
     }
@@ -25,23 +25,21 @@ enum RouteRanking {
             sorted = results.sorted(using: effectiveOrder)
         }
 
-        if options.filterMode == .all {
-            return sorted
+        guard options.hideSimilar else { return sorted }
+
+        // Keep the fastest node per /24 whatever the sort order, plus any the user is using or tracking.
+        var fastest: [String: ProbeResult] = [:]
+        for item in results {
+            if let kept = fastest[item.subnetPrefix], kept.sortOriginKey <= item.sortOriginKey { continue }
+            fastest[item.subnetPrefix] = item
         }
-        var seen: Set<String> = []
-        var filtered: [ProbeResult] = []
-        for item in sorted {
-            let prefix = item.subnetPrefix
-            if !seen.contains(prefix)
+        return sorted.filter { item in
+            fastest[item.subnetPrefix]?.ip == item.ip
                 || item.ip == options.pinnedIP
                 || item.isFavorite
+                || item.isCurrent
                 || options.activeBrowserIPs.contains(item.ip)
-            {
-                seen.insert(prefix)
-                filtered.append(item)
-            }
         }
-        return filtered
     }
 }
 

@@ -57,8 +57,8 @@ struct SkyCurrentTests {
         #expect(!ProbeEngine.isValidIPv4(""))
     }
 
-    @Test("Sorting favorites first and /24 filtering preserve pinned, favorite, and active IPs")
-    func rankingFavoritesAndClusters() {
+    @Test("Sorting favorites first and hiding similar nodes preserve pinned, favorite, and active IPs")
+    func rankingFavoritesAndSimilarNodes() {
         let rows = [
             sampleResult(ip: "23.10.1.1", originMs: 115),
             sampleResult(ip: "23.10.1.2", originMs: 145, isFavorite: true),
@@ -72,7 +72,7 @@ struct SkyCurrentTests {
             sortOrder: [KeyPathComparator(\ProbeResult.sortOriginKey, order: .forward)],
             options: RouteRanking.Options(
                 sortFavoritesFirst: true,
-                filterMode: .all,
+                hideSimilar: false,
                 pinnedIP: "23.10.2.1",
                 activeBrowserIPs: ["23.10.1.4"]
             )
@@ -80,19 +80,31 @@ struct SkyCurrentTests {
         #expect(favFirst.first?.ip == "23.10.1.2")
         #expect(favFirst[1].ip == "23.10.1.1")
 
-        let clusters = RouteRanking.visibleResults(
+        let withoutSimilar = RouteRanking.visibleResults(
             from: rows,
             sortOrder: [KeyPathComparator(\ProbeResult.sortOriginKey, order: .forward)],
             options: RouteRanking.Options(
                 sortFavoritesFirst: false,
-                filterMode: .clusters,
+                hideSimilar: true,
                 pinnedIP: "23.10.2.1",
                 activeBrowserIPs: ["23.10.1.4"]
             )
         )
-        let keptIPs = Set(clusters.map(\.ip))
+        let keptIPs = Set(withoutSimilar.map(\.ip))
         #expect(keptIPs == Set(["23.10.1.1", "23.10.1.2", "23.10.1.4", "23.10.2.1"]))
         #expect(!keptIPs.contains("23.10.1.3"))
+
+        let slowestFirst = RouteRanking.visibleResults(
+            from: rows,
+            sortOrder: [KeyPathComparator(\ProbeResult.sortOriginKey, order: .reverse)],
+            options: RouteRanking.Options(
+                sortFavoritesFirst: false,
+                hideSimilar: true,
+                pinnedIP: nil,
+                activeBrowserIPs: []
+            )
+        )
+        #expect(slowestFirst.map(\.ip) == ["23.10.1.2", "23.10.2.1", "23.10.1.1"])
     }
 
     @Test("Route health evaluator detects unreachable pins, degraded routes, and healthy routes")

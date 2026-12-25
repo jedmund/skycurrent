@@ -23,7 +23,6 @@ export type SortKey =
   | 'originTtfbMs'
   | 'delta';
 
-export type FilterMode = 'all' | 'clusters';
 export type ColumnId =
   | 'ip'
   | 'favorite'

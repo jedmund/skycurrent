@@ -35,7 +35,6 @@ import {
 } from './lib/state';
 import {
   renderCommandBar,
-  renderFilterButtons,
   renderProgress,
   renderStatusStrip,
 } from './ui/statusBar';
@@ -175,7 +174,6 @@ function setStatus(text: string, tone: 'neutral' | 'good' | 'bad' = 'neutral', a
 
 function renderAll() {
   renderCommandBar();
-  renderFilterButtons();
   renderProgress();
   renderTableHead(tableActions);
   renderTable(tableActions);
@@ -536,13 +534,6 @@ async function bootstrap() {
     onOpenSettings: () => openSettingsDialog(),
     onCloseSettings: () => closeSettingsDialog(),
     onToggleInspector: () => toggleInspector(),
-    onFilterModeChange: (mode) => {
-      if (state.filterMode !== mode) {
-        state.filterMode = mode;
-        renderFilterButtons();
-        renderTable(tableActions);
-      }
-    },
     onToggleLive: (ip) => {
       if (!state.inspectorOpen) {
         state.inspectorOpen = true;

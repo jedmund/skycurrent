@@ -128,17 +128,6 @@ struct ContentView: View {
         .navigationTitle("SkyCurrent")
         .navigationSubtitle(store.subtitleText)
         .toolbar {
-            ToolbarItem(placement: .principal) {
-                Picker("View", selection: $store.filterMode) {
-                    ForEach(FilterMode.allCases) { mode in
-                        Text(mode.rawValue).tag(mode)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-            }
-
             if store.isCenterToolbarVisible {
                 ToolbarItemGroup(placement: .primaryAction) {
                     Button {

@@ -1,7 +1,6 @@
 import { closeContextMenu } from './contextMenu';
 import { ICONS } from './icons';
 import { getSelectedResult, getVisibleResults, state } from '../lib/state';
-import type { FilterMode } from '../lib/types';
 
 export interface ShellActions {
   onTriggerScan: () => void;
@@ -12,7 +11,6 @@ export interface ShellActions {
   onOpenSettings: () => void;
   onCloseSettings: () => void;
   onToggleInspector: () => void;
-  onFilterModeChange: (mode: FilterMode) => void;
   onToggleLive: (ip: string) => void;
   onSelectRow: (ip: string, openInspector?: boolean) => void;
   onQuit: () => void;
@@ -27,12 +25,6 @@ export function mountShell(actions: ShellActions) {
       <header class="command-bar">
         <div class="cmd-left">
           <div class="baseline-caption" id="baseline-caption">game.granbluefantasy.jp</div>
-        </div>
-        <div class="cmd-center">
-          <div class="fluent-segmented" role="tablist" aria-label="Filter nodes">
-            <button class="fluent-seg-btn active" id="seg-all" type="button" role="tab">All Nodes</button>
-            <button class="fluent-seg-btn" id="seg-clusters" type="button" role="tab">Best per /24</button>
-          </div>
         </div>
         <div class="cmd-right">
           <button class="cmd-btn icon-only" id="custom-ip-btn" type="button" title="Test custom Akamai edge IP (Ctrl+Shift+I)">
@@ -120,8 +112,6 @@ export function mountShell(actions: ShellActions) {
   document.getElementById('settings-btn')?.addEventListener('click', () => actions.onOpenSettings());
   document.getElementById('toggle-inspector-btn')?.addEventListener('click', () => actions.onToggleInspector());
 
-  document.getElementById('seg-all')?.addEventListener('click', () => actions.onFilterModeChange('all'));
-  document.getElementById('seg-clusters')?.addEventListener('click', () => actions.onFilterModeChange('clusters'));
 
   document.getElementById('custom-ip-cancel')?.addEventListener('click', () => actions.onCloseCustomDialog());
   document.getElementById('custom-dialog-backdrop')?.addEventListener('click', (e) => {

@@ -9,13 +9,6 @@ enum SkyCurrentConfig {
     static let hostsMarkerEnd = "# SkyCurrent end"
 }
 
-enum FilterMode: String, CaseIterable, Identifiable {
-    case all = "All Nodes"
-    case clusters = "Best per /24"
-
-    var id: String { rawValue }
-}
-
 enum AppDisplayMode: String, CaseIterable, Identifiable {
     case menuBarOnly
     case dockAndMenuBar

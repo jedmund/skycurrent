@@ -69,6 +69,13 @@ struct SkyCurrentApp: App {
 
                 Divider()
 
+                Toggle("Hide Similar Nodes", isOn: Binding(
+                    get: { store.hideSimilarNodes },
+                    set: { store.hideSimilarNodes = $0 }
+                ))
+
+                Divider()
+
                 Button("Test Custom IP…") {
                     store.customIPError = nil
                     store.showCustomIPSheet = true

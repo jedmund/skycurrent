@@ -16,7 +16,6 @@ final class SkyCurrentStore {
         }
     }
     var userPickedIP = false
-    var filterMode: FilterMode = .all
     var bottomPillMode: BottomPillMode = .automatic // Session-only; resets to connected method on launch
     var isInspectorPresented = false
     var isCenterToolbarVisible = true
@@ -41,6 +40,11 @@ final class SkyCurrentStore {
     var sortFavoritesFirst: Bool = false {
         didSet {
             UserDefaults.standard.set(sortFavoritesFirst, forKey: "sortFavoritesFirst")
+        }
+    }
+    var hideSimilarNodes: Bool = UserDefaults.standard.bool(forKey: "hideSimilarNodes") {
+        didSet {
+            UserDefaults.standard.set(hideSimilarNodes, forKey: "hideSimilarNodes")
         }
     }
     var autoRefreshInterval: AutoRefreshInterval = .off {
@@ -269,7 +273,7 @@ final class SkyCurrentStore {
             sortOrder: sortOrder,
             options: RouteRanking.Options(
                 sortFavoritesFirst: sortFavoritesFirst,
-                filterMode: filterMode,
+                hideSimilar: hideSimilarNodes,
                 pinnedIP: pinnedIP,
                 activeBrowserIPs: Set(activeBrowserRoutes.values.map(\.ip))
             )

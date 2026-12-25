@@ -24,6 +24,21 @@ func TestSortProbeResults(t *testing.T) {
 	}
 }
 
+func TestMergeResultKeepsGoodResult(t *testing.T) {
+	results := []ProbeResult{{IP: "23.1.1.1", OriginTTFBMs: 115}}
+	results = mergeResult(results, ProbeResult{IP: "23.1.1.1", Error: "Timed out"})
+	if results[0].OriginTTFBMs != 115 || results[0].Error != "" {
+		t.Fatalf("failed re-test replaced a good result: %+v", results[0])
+	}
+
+	results = mergeResult(results, ProbeResult{IP: "23.1.1.1", OriginTTFBMs: 121})
+	results = mergeResult(results, ProbeResult{IP: "23.1.1.2", Error: "Timed out"})
+	results = mergeResult(results, ProbeResult{IP: "23.1.1.2", OriginTTFBMs: 130})
+	if len(results) != 2 || results[0].OriginTTFBMs != 121 || results[1].OriginTTFBMs != 130 {
+		t.Fatalf("unexpected results after merging: %+v", results)
+	}
+}
+
 func TestSelectTrayTopNodesPreservesPinnedFavoritesAndActive(t *testing.T) {
 	results := []ProbeResult{
 		{IP: "23.10.1.1", OriginTTFBMs: 115},

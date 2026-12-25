@@ -116,6 +116,14 @@ export interface FilterOptions extends SortOptions {
   activeBrowserIPs: ReadonlySet<string>;
 }
 
+/** Adds or replaces a node's result. A failed test doesn't replace an earlier good one. */
+export function mergeResult<T extends ProbeResultLike>(results: T[], res: T): T[] {
+  const old = results.find((r) => r.ip === res.ip);
+  if (!old) return [...results, res];
+  if (res.error && !old.error) return results;
+  return results.map((r) => (r === old ? res : r));
+}
+
 export function filterVisibleResults<T extends ProbeResultLike>(
   list: readonly T[],
   opts: FilterOptions

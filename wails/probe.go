@@ -20,6 +20,8 @@ const (
 	TargetHost      = "game.granbluefantasy.jp"
 	AWSBaselineHost = "dynamodb.ap-northeast-1.amazonaws.com"
 	ProbePathPrefix = "/r?t="
+	// Scans and re-tests take the same number of samples so their results compare fairly.
+	SampleCount = 5
 )
 
 type Candidate struct {

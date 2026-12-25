@@ -110,7 +110,7 @@ extension SkyCurrentStore {
                 let cand = candidates[nextIdx]
                 nextIdx += 1
                 group.addTask {
-                    await ProbeEngine.probeEdgeIP(candidate: cand, baselineMs: baselineMs, warmCount: 3)
+                    await ProbeEngine.probeEdgeIP(candidate: cand, baselineMs: baselineMs)
                 }
             }
 
@@ -129,11 +129,26 @@ extension SkyCurrentStore {
                     let cand = candidates[nextIdx]
                     nextIdx += 1
                     group.addTask {
-                        await ProbeEngine.probeEdgeIP(candidate: cand, baselineMs: baselineMs, warmCount: 3)
+                        await ProbeEngine.probeEdgeIP(candidate: cand, baselineMs: baselineMs)
                     }
                 }
             }
         }
+    }
+
+    /// Tests one node and measures Tokyo again, so "vs Tokyo" compares times taken together.
+    private func testNode(_ candidate: EdgeCandidate) async -> ProbeResult {
+        async let tokyo = ProbeEngine.probeAWSBaseline()
+        async let node = ProbeEngine.probeEdgeIP(candidate: candidate, baselineMs: baseline?.ttfbMs ?? 0)
+        let (freshBaseline, result) = await (tokyo, node)
+
+        // A scan that started in the meantime has its own results.
+        guard !isScanning else { return result }
+        if freshBaseline.error == nil, freshBaseline.ttfbMs > 0 {
+            baseline = freshBaseline
+        }
+        upsertResult(result)
+        return result
     }
 
     func retestSelected() {
@@ -141,7 +156,6 @@ extension SkyCurrentStore {
         retestingIP = target.ip
         setStatus("Re-testing \(target.ip)…")
 
-        let baseMs = baseline?.ttfbMs ?? 0
         let cand = EdgeCandidate(
             ip: target.ip,
             sources: target.sources,
@@ -150,9 +164,9 @@ extension SkyCurrentStore {
         )
 
         Task {
-            let updated = await ProbeEngine.probeEdgeIP(candidate: cand, baselineMs: baseMs, warmCount: 5)
-            self.upsertResult(updated)
+            let updated = await self.testNode(cand)
             self.retestingIP = nil
+            if self.isScanning { return }
             if let err = updated.error {
                 self.setStatus("Re-test failed for \(updated.ip): \(err)", isError: true, autoResetSeconds: 4.5)
             } else {
@@ -180,7 +194,6 @@ extension SkyCurrentStore {
             customIPs.append(trimmed)
         }
 
-        let baseMs = baseline?.ttfbMs ?? 0
         let cand = EdgeCandidate(
             ip: trimmed,
             sources: ["Custom"],
@@ -190,8 +203,7 @@ extension SkyCurrentStore {
 
         Task {
             self.fetchLocationsInBackground(for: [trimmed])
-            let res = await ProbeEngine.probeEdgeIP(candidate: cand, baselineMs: baseMs, warmCount: 5)
-            self.upsertResult(res)
+            let res = await self.testNode(cand)
             self.userPickedIP = true
             self.selectedIP = res.ip
             self.isProbingCustomIP = false

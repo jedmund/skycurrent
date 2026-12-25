@@ -190,7 +190,7 @@ enum ProbeEngine {
     static func probeEdgeIP(
         candidate: EdgeCandidate,
         baselineMs: Double,
-        warmCount: Int = 3
+        warmCount: Int = SkyCurrentConfig.sampleCount
     ) async -> ProbeResult {
         guard let ipv4 = IPv4Address(candidate.ip) else {
             return errorResult(for: candidate, message: "Invalid IPv4 address")

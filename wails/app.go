@@ -463,6 +463,19 @@ func selectTrayTopNodes(
 	return bestIP, top
 }
 
+// mergeResult adds or replaces a node's result. A failed test doesn't replace an earlier good one.
+func mergeResult(results []ProbeResult, res ProbeResult) []ProbeResult {
+	for i := range results {
+		if results[i].IP == res.IP {
+			if res.Error == "" || results[i].Error != "" {
+				results[i] = res
+			}
+			return results
+		}
+	}
+	return append(results, res)
+}
+
 func sortProbeResults(results []ProbeResult) {
 	sort.Slice(results, func(i, j int) bool {
 		errI := results[i].Error != ""

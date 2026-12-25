@@ -24,7 +24,7 @@ import { main } from '../wailsjs/go/models';
 import { ClipboardSetText, EventsOn } from '../wailsjs/runtime/runtime';
 import { renderCustomDialog, renderSettingsDialog, type SettingsActions } from './ui/dialogs';
 import { renderInspector, type InspectorActions } from './ui/inspector';
-import { fmtMs } from './lib/ranking';
+import { fmtMs, mergeResult } from './lib/ranking';
 import { mountShell } from './ui/shell';
 import {
   activeBrowsersForIP,
@@ -356,7 +356,9 @@ async function handleRetest(sel: main.ProbeResult) {
 
   try {
     const updated = await RetestIP(sel.ip, sel.sources ?? [], sel.isCurrent);
-    state.results = state.results.map((r) => (r.ip === updated.ip ? updated : r));
+    // A scan that started in the meantime has its own results.
+    if (state.scanning) return;
+    state.results = mergeResult(state.results, updated);
     setStatus(
       updated.error
         ? `Re-test failed for ${updated.ip}: ${updated.error}`
@@ -386,10 +388,7 @@ async function handleAddCustomIP() {
 
   try {
     const res = await AddAndTestIP(ip);
-    const exists = state.results.some((r) => r.ip === res.ip);
-    state.results = exists
-      ? state.results.map((r) => (r.ip === res.ip ? res : r))
-      : [...state.results, res];
+    state.results = mergeResult(state.results, res);
     if (!state.customIPs.includes(res.ip)) {
       state.customIPs = [...state.customIPs, res.ip];
     }
@@ -553,10 +552,7 @@ async function bootstrap() {
   });
 
   EventsOn('scan:result', (res: main.ProbeResult) => {
-    const exists = state.results.some((r) => r.ip === res.ip);
-    state.results = exists
-      ? state.results.map((r) => (r.ip === res.ip ? res : r))
-      : [...state.results, res];
+    state.results = mergeResult(state.results, res);
     if (!state.userPickedIP) {
       const best = getBestResult();
       state.selectedIP = best?.ip ?? state.results[0]?.ip ?? null;

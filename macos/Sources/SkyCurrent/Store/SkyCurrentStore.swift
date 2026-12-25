@@ -401,11 +401,7 @@ final class SkyCurrentStore {
         if let loc = locationCache[copy.ip], !loc.isEmpty {
             copy.location = loc
         }
-        if let idx = results.firstIndex(where: { $0.ip == copy.ip }) {
-            results[idx] = copy
-        } else {
-            results.append(copy)
-        }
+        results.merge(copy)
     }
 
     func syncPinnedFlags() {

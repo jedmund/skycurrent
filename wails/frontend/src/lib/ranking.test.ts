@@ -5,6 +5,7 @@ import {
   filterVisibleResults,
   fmtDelta,
   latencyClass,
+  mergeResult,
   primaryResolverLabel,
   sortResults,
 } from './ranking.ts';
@@ -112,6 +113,17 @@ test('hiding similar nodes keeps the fastest per /24 when sorted slowest first',
     visible.map((r) => r.ip),
     ['23.10.1.4', '23.10.1.2']
   );
+});
+
+test('mergeResult keeps the last good result when a re-test fails', () => {
+  const good = row({ ip: '23.10.1.1', originTtfbMs: 115 });
+  const failed = row({ ip: '23.10.1.1', originTtfbMs: 0, error: 'timeout' });
+  const fresh = row({ ip: '23.10.1.1', originTtfbMs: 121 });
+
+  assert.deepEqual(mergeResult([good], failed), [good]);
+  assert.deepEqual(mergeResult([good], fresh), [fresh]);
+  assert.deepEqual(mergeResult([failed], fresh), [fresh]);
+  assert.deepEqual(mergeResult([], failed), [failed]);
 });
 
 test('formatting and latency tier helpers', () => {

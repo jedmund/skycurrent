@@ -413,6 +413,23 @@ html[data-mica="true"] #app {
   border-bottom-color: var(--stroke-control-bottom);
 }
 
+.cmd-split {
+  display: flex;
+}
+
+.cmd-split #scan-btn {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.cmd-split #scan-drop-btn {
+  width: 26px;
+  margin-left: -1px;
+  padding: 0;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
 .cmd-btn:hover:not(:disabled) {
   background: var(--subtle-hover);
 }

@@ -121,8 +121,7 @@ struct ContentView: View {
                 .toolbar { inspectorToolbar }
         }
         .background {
-            RightClickMenus(
-                onBuildScanContextMenu: { buildAutoRefreshContextMenu() },
+            HeaderContextMenu(
                 onBuildColumnsContextMenu: { buildColumnsContextMenu() }
             )
         }
@@ -162,14 +161,14 @@ struct ContentView: View {
         }
     }
 
-    private var scanButtonTooltip: String {
-        if let short = store.autoRefreshInterval.shortLabel {
-            return "Scan Akamai nodes (⌘R) · Auto-refresh every \(short) · Right-click to change"
-        }
-        return "Scan Akamai nodes (⌘R) · Right-click for auto-refresh"
-    }
-
     // MARK: - Toolbar
+
+    private var autoRefreshInterval: Binding<AutoRefreshInterval> {
+        Binding(
+            get: { store.autoRefreshInterval },
+            set: { store.setAutoRefreshInterval($0) }
+        )
+    }
 
     @ToolbarContentBuilder
     private var mainToolbar: some ToolbarContent {
@@ -180,22 +179,23 @@ struct ContentView: View {
             } label: {
                 Label("Test IP", systemImage: "plus")
             }
-            .help("Test a custom Akamai edge IP (⇧⌘I)")
+            .help("Add a custom node IP")
 
-            Button {
-                if !store.isScanning {
-                    store.startScan()
+            Menu {
+                Picker("Auto-Refresh", selection: autoRefreshInterval) {
+                    ForEach(AutoRefreshInterval.allCases) { interval in
+                        Text(interval.title).tag(interval)
+                    }
                 }
+                .pickerStyle(.inline)
             } label: {
-                if store.isScanning {
-                    ProgressView()
-                        .controlSize(.small)
-                        .frame(width: 16, height: 16)
-                } else {
-                    Label("Scan Nodes", systemImage: "arrow.trianglehead.2.clockwise.rotate.90")
-                }
+                Label("Scan Nodes", systemImage: "arrow.trianglehead.2.clockwise.rotate.90")
+            } primaryAction: {
+                store.startScan()
             }
-            .help(scanButtonTooltip)
+            .menuIndicator(.visible)
+            .disabled(store.isScanning)
+            .help("Re-scan nodes")
         }
     }
 
@@ -222,7 +222,7 @@ struct ContentView: View {
                     systemImage: "sidebar.trailing"
                 )
             }
-            .help(store.isInspectorPresented ? "Hide Inspector (⌃⌘I)" : "Show Inspector (⌃⌘I)")
+            .help(store.isInspectorPresented ? "Hide Inspector" : "Show Inspector")
         }
     }
 
@@ -243,7 +243,7 @@ struct ContentView: View {
         }
         .tint(isLive ? windAccentColor : nil)
         .disabled(sel == nil)
-        .help(isLive ? "Stop live monitoring (⌘L)" : "Stream warm pings every 1.5s (⌘L)")
+        .help(isLive ? "Stop live monitoring" : "Enable live monitoring")
 
         Button {
             store.retestSelected()
@@ -253,11 +253,11 @@ struct ContentView: View {
                     .controlSize(.small)
                     .frame(width: 16, height: 16)
             } else {
-                Label("Retest 5×", systemImage: "arrow.clockwise")
+                Label("Re-test Node", systemImage: "arrow.clockwise")
             }
         }
         .disabled(sel == nil || store.retestingIP != nil || store.isScanning)
-        .help("Retest this node with 5 warm probes")
+        .help("Re-test node")
     }
 
     // MARK: - Helpers

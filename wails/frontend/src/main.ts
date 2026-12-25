@@ -57,9 +57,6 @@ const tableActions: TableActions = {
   onToggleFavorite: (ip) => {
     void handleToggleFavorite(ip);
   },
-  onTriggerScan: () => {
-    void triggerScan();
-  },
   onSetAutoRefresh: (seconds) => {
     void handleSetAutoRefresh(seconds);
   },
@@ -353,7 +350,7 @@ async function triggerScan() {
 async function handleRetest(sel: main.ProbeResult) {
   if (state.retestingIP) return;
   state.retestingIP = sel.ip;
-  setStatus(`Running 5 warm probes on ${sel.ip}…`);
+  setStatus(`Re-testing ${sel.ip}…`);
   renderTable(tableActions);
   renderInspector(inspectorActions);
 
@@ -362,13 +359,13 @@ async function handleRetest(sel: main.ProbeResult) {
     state.results = state.results.map((r) => (r.ip === updated.ip ? updated : r));
     setStatus(
       updated.error
-        ? `Retest failed for ${updated.ip}: ${updated.error}`
-        : `Retested ${updated.ip}: ${fmtMs(updated.originTtfbMs)} median`,
+        ? `Re-test failed for ${updated.ip}: ${updated.error}`
+        : `Re-tested ${updated.ip}: ${fmtMs(updated.originTtfbMs)} median`,
       updated.error ? 'bad' : 'good',
       4500
     );
   } catch (err) {
-    setStatus(`Retest failed: ${String(err)}`, 'bad', 4500);
+    setStatus(`Re-test failed: ${String(err)}`, 'bad', 4500);
   } finally {
     state.retestingIP = null;
     renderStatusStrip(tableActions);

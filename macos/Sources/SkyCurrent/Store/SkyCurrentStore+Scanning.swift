@@ -139,7 +139,7 @@ extension SkyCurrentStore {
     func retestSelected() {
         guard let target = selectedResult, retestingIP == nil, !isScanning else { return }
         retestingIP = target.ip
-        setStatus("Running 5 warm probes on \(target.ip)…")
+        setStatus("Re-testing \(target.ip)…")
 
         let baseMs = baseline?.ttfbMs ?? 0
         let cand = EdgeCandidate(
@@ -154,10 +154,10 @@ extension SkyCurrentStore {
             self.upsertResult(updated)
             self.retestingIP = nil
             if let err = updated.error {
-                self.setStatus("Retest failed for \(updated.ip): \(err)", isError: true, autoResetSeconds: 4.5)
+                self.setStatus("Re-test failed for \(updated.ip): \(err)", isError: true, autoResetSeconds: 4.5)
             } else {
                 let msg = String(
-                    format: "Retested %@: %.1f ms median (±%.1f ms)",
+                    format: "Re-tested %@: %.1f ms median (±%.1f ms)",
                     updated.ip,
                     updated.originTtfbMs,
                     updated.jitterMs

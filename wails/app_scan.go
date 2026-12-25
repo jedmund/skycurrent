@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -70,7 +71,8 @@ func (a *App) fetchLocationsAsync(ips []string) {
 	}()
 }
 
-func (a *App) RunScan() (ScanSummary, error) {
+// RunScan tests every node it finds, plus keepIP (the selected node) when DNS no longer returns it.
+func (a *App) RunScan(keepIP string) (ScanSummary, error) {
 	a.StopLiveMonitor()
 
 	a.mu.Lock()
@@ -80,7 +82,13 @@ func (a *App) RunScan() (ScanSummary, error) {
 	scanCtx, cancel := context.WithCancel(a.ctx)
 	a.scanCancel = cancel
 	a.scanning = true
-	a.lastResults = nil
+	a.midScanResults = nil
+	var keep *Candidate
+	for _, r := range a.lastResults {
+		if r.IP == keepIP {
+			keep = &Candidate{IP: r.IP, Sources: r.Sources}
+		}
+	}
 	customCopy := append([]string(nil), a.customIPs...)
 	favoriteCopy := append([]string(nil), a.favoriteIPs...)
 	activeIPs := make([]string, 0, len(a.activeRoutes))
@@ -130,6 +138,11 @@ func (a *App) RunScan() (ScanSummary, error) {
 		return ScanSummary{}, scanCtx.Err()
 	}
 
+	if len(candidates) == 0 {
+		return ScanSummary{}, fmt.Errorf("no nodes found")
+	}
+	candidates = keepCandidate(candidates, keep, pinnedIP)
+
 	a.mu.Lock()
 	a.baselineMs = baseline.TTFBMs
 	a.mu.Unlock()
@@ -147,7 +160,7 @@ func (a *App) RunScan() (ScanSummary, error) {
 		Phase:     "probe",
 		Completed: 0,
 		Total:     total,
-		Message:   fmt.Sprintf("Benchmarking %d Akamai edge IPs...", total),
+		Message:   fmt.Sprintf("Testing %d nodes...", total),
 	})
 
 	results := make([]ProbeResult, 0, total)
@@ -169,6 +182,9 @@ func (a *App) RunScan() (ScanSummary, error) {
 			defer func() { <-sem }()
 
 			r := probeEdgeIP(scanCtx, cand, baseline.TTFBMs, SampleCount)
+			if scanCtx.Err() != nil {
+				return
+			}
 
 			a.mu.Lock()
 			if loc, ok := a.locationCache[r.IP]; ok {
@@ -198,9 +214,13 @@ func (a *App) RunScan() (ScanSummary, error) {
 		return ScanSummary{}, scanCtx.Err()
 	}
 
-	sortProbeResults(results)
-
 	a.mu.Lock()
+	for _, extra := range a.midScanResults {
+		if !slices.ContainsFunc(results, func(r ProbeResult) bool { return r.IP == extra.IP }) {
+			results = append(results, extra)
+		}
+	}
+	sortProbeResults(results)
 	for i := range results {
 		if loc, ok := a.locationCache[results[i].IP]; ok && loc != "" {
 			results[i].Location = loc
@@ -229,6 +249,16 @@ func (a *App) RunScan() (ScanSummary, error) {
 	})
 
 	return summary, nil
+}
+
+// keepCandidate adds the selected node to a scan that didn't find it.
+func keepCandidate(candidates []Candidate, keep *Candidate, pinnedIP string) []Candidate {
+	if keep == nil || slices.ContainsFunc(candidates, func(c Candidate) bool { return c.IP == keep.IP }) {
+		return candidates
+	}
+	kept := *keep
+	kept.IsPinned = kept.IP == pinnedIP
+	return append(candidates, kept)
 }
 
 func (a *App) RetestIP(ip string, sources []string, isCurrent bool) (ProbeResult, error) {
@@ -262,8 +292,9 @@ func (a *App) RetestIP(ip string, sources []string, isCurrent bool) (ProbeResult
 	if loc, ok := a.locationCache[res.IP]; ok {
 		res.Location = loc
 	}
-	// A scan that started in the meantime has its own results.
+	// The scan replaces the list when it ends, so hand it this result.
 	if a.scanning {
+		a.midScanResults = mergeResult(a.midScanResults, res)
 		a.mu.Unlock()
 		return res, nil
 	}

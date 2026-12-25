@@ -7,6 +7,7 @@ import {
   latencyClass,
   mergeResult,
   primaryResolverLabel,
+  replaceResult,
   sortResults,
 } from './ranking.ts';
 import type { ProbeResultLike } from './types.ts';
@@ -124,6 +125,14 @@ test('mergeResult keeps the last good result when a re-test fails', () => {
   assert.deepEqual(mergeResult([good], fresh), [fresh]);
   assert.deepEqual(mergeResult([failed], fresh), [fresh]);
   assert.deepEqual(mergeResult([], failed), [failed]);
+});
+
+test('replaceResult shows a node that went down', () => {
+  const good = row({ ip: '23.10.1.1', originTtfbMs: 115 });
+  const failed = row({ ip: '23.10.1.1', originTtfbMs: 0, error: 'timeout' });
+
+  assert.deepEqual(replaceResult([good], failed), [failed]);
+  assert.deepEqual(replaceResult([], good), [good]);
 });
 
 test('formatting and latency tier helpers', () => {

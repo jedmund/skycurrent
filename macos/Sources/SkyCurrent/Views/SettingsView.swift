@@ -193,7 +193,7 @@ private struct EdgesSettingsTab: View {
 
             Section("Favorites") {
                 if store.favoriteIPs.isEmpty {
-                    Text("No favorite edge nodes. Click the star next to any node to keep it in the list.")
+                    Text("No favorite nodes. Click the star next to any node to keep it in the list.")
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(store.favoriteIPs, id: \.self) { ip in
@@ -225,9 +225,9 @@ private struct EdgesSettingsTab: View {
                 }
             }
 
-            Section("Saved Custom IPs") {
+            Section("Saved Custom Nodes") {
                 if store.customIPs.isEmpty {
-                    Text("No saved custom IPs. Use + in the toolbar to test and save an Akamai edge IP.")
+                    Text("No saved custom nodes. Use + in the toolbar to add one.")
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(store.customIPs, id: \.self) { ip in

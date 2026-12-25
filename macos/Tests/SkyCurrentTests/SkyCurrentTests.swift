@@ -158,6 +158,31 @@ struct SkyCurrentTests {
         #expect(results.map(\.originTtfbMs) == [121, 130])
     }
 
+    @Test("A scan shows a node that went down")
+    func replaceShowsFailure() {
+        var results = [sampleResult(ip: "23.10.1.1", originMs: 115)]
+        results.replace(sampleResult(ip: "23.10.1.1", originMs: 0, error: "Timed out"))
+        results.replace(sampleResult(ip: "23.10.1.2", originMs: 130))
+        #expect(results.map(\.error) == ["Timed out", nil])
+    }
+
+    @MainActor
+    @Test("A slower warning needs a second test to agree", arguments: [
+        ([120.0], 120.0, false), // normal, tested once
+        ([160.0, 122.0], 122.0, false), // one slow moment
+        ([160.0, 158.0], 158.0, true) // still slow
+    ])
+    func slowerNeedsConfirmation(times: [Double], final: Double, warns: Bool) async {
+        let previous = sampleResult(ip: "23.10.1.1", originMs: 115)
+        var remaining = times
+        let result = await RouteHealthEvaluator.confirmedTest(against: previous, retryAfter: .zero) {
+            sampleResult(ip: "23.10.1.1", originMs: remaining.removeFirst())
+        }
+        #expect(remaining.isEmpty)
+        #expect(result.originTtfbMs == final)
+        #expect(RouteHealthEvaluator.isSlower(result, than: previous) == warns)
+    }
+
     @Test("Math helpers compute median and round to tenths")
     func mathHelpers() {
         #expect(ProbeEngine.medianValue([30, 10, 20]) == 20)

@@ -63,20 +63,20 @@ export function mountShell(actions: ShellActions) {
 
           <footer class="status-strip">
             <div class="verdict-chip" id="status-pill">
-              <span class="verdict-text" id="verdict-line">Comparing Akamai edge routes to AWS Japan…</span>
+              <span class="verdict-text" id="verdict-line">Comparing nodes…</span>
             </div>
           </footer>
         </div>
 
-        <aside class="inspector-pane collapsed" id="inspector-pane" aria-label="Edge Inspector"></aside>
+        <aside class="inspector-pane collapsed" id="inspector-pane" aria-label="Node Inspector"></aside>
       </main>
     </div>
 
     <div class="dialog-backdrop" id="custom-dialog-backdrop">
       <form class="content-dialog" id="custom-ip-form" role="dialog" aria-modal="true" aria-labelledby="custom-dialog-title">
         <div class="dialog-body">
-          <h2 class="dialog-title" id="custom-dialog-title">Test Custom Akamai Edge IP</h2>
-          <p class="dialog-desc">Enter an IPv4 Akamai edge address to benchmark its warm RTT to AWS Japan.</p>
+          <h2 class="dialog-title" id="custom-dialog-title">Add Custom Node</h2>
+          <p class="dialog-desc">Enter a node's IPv4 address to test its connection to AWS Tokyo.</p>
           <input
             class="fluent-input"
             id="custom-ip-input"
@@ -88,7 +88,7 @@ export function mountShell(actions: ShellActions) {
           <div class="dialog-error" id="custom-ip-error" style="display:none;"></div>
         </div>
         <div class="dialog-footer">
-          <button class="fluent-btn accent" id="custom-ip-submit" type="submit">Probe IP</button>
+          <button class="fluent-btn accent" id="custom-ip-submit" type="submit">Add</button>
           <button class="fluent-btn" id="custom-ip-cancel" type="button">Cancel</button>
         </div>
       </form>

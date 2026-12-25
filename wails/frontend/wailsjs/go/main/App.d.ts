@@ -24,7 +24,7 @@ export function RemoveCustomIP(arg1:string):Promise<Array<string>>;
 
 export function RetestIP(arg1:string,arg2:Array<string>,arg3:boolean):Promise<main.ProbeResult>;
 
-export function RunScan():Promise<main.ScanSummary>;
+export function RunScan(arg1:string):Promise<main.ScanSummary>;
 
 export function SetAutoRefreshInterval(arg1:number):Promise<void>;
 

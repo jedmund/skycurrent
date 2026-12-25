@@ -55,7 +55,7 @@ export interface ProbeResultLike {
 
 export const TABLE_COLUMNS: ColumnDef[] = [
   { id: 'favorite', label: 'Favorite', headerText: '', sortKey: 'favorite', align: 'center', width: '34px' },
-  { id: 'ip', label: 'Akamai Edge', headerText: 'Akamai Edge', sortKey: 'ip', alwaysVisible: true, align: 'left', width: '25%' },
+  { id: 'ip', label: 'Node', headerText: 'Node', sortKey: 'ip', alwaysVisible: true, align: 'left', width: '25%' },
   { id: 'location', label: 'Location', headerText: 'Location', sortKey: 'location', align: 'left', width: '16%' },
   { id: 'resolver', label: 'Resolver', headerText: 'Resolver', sortKey: 'resolver', align: 'left', width: '16%' },
   { id: 'edge', label: 'Edge', headerText: 'Edge', sortKey: 'edgePingMs', align: 'right', width: '11%' },

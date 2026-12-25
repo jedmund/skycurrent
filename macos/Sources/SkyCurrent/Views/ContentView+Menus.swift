@@ -21,8 +21,7 @@ extension ContentView {
 
             if let browser = store.defaultBrowser {
                 Button {
-                    store.userPickedIP = true
-                    store.selectedIP = ip
+                    store.selectNode(ip)
                     store.requestLaunchBrowser(browser, ip: ip)
                 } label: {
                     Label("Launch in \(browser.name)", systemImage: "safari")
@@ -30,8 +29,7 @@ extension ContentView {
             }
 
             Button {
-                store.userPickedIP = true
-                store.selectedIP = ip
+                store.selectNode(ip)
                 store.retestSelected()
             } label: {
                 Label("Re-test Node", systemImage: "arrow.clockwise")
@@ -39,7 +37,7 @@ extension ContentView {
             .disabled(store.isScanning || store.retestingIP != nil)
 
             Button {
-                store.selectedIP = ip
+                store.selectNode(ip)
                 store.copyLaunchFlag()
             } label: {
                 Label("Copy Launch Flag", systemImage: "doc.on.doc")
@@ -49,7 +47,7 @@ extension ContentView {
 
             let isPinned = store.pinnedIP == ip
             Button(role: isPinned ? .destructive : nil) {
-                store.selectedIP = ip
+                store.selectNode(ip)
                 store.togglePinSelected()
             } label: {
                 Label(
@@ -66,7 +64,7 @@ extension ContentView {
         menu.autoenablesItems = false
 
         let columns: [(id: String, title: String, alwaysVisible: Bool)] = [
-            ("ip", "Akamai Edge", true),
+            ("ip", "Node", true),
             ("location", "Location", false),
             ("resolver", "Resolver", false),
             ("edge", "Edge", false),

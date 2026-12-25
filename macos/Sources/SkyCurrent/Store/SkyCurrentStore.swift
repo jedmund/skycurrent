@@ -16,6 +16,7 @@ final class SkyCurrentStore {
         }
     }
     var userPickedIP = false
+    var testedIPs: Set<String> = [] // Nodes tested since the current scan started
     var bottomPillMode: BottomPillMode = .automatic // Session-only; resets to connected method on launch
     var isInspectorPresented = false
     var sortOrder: [KeyPathComparator<ProbeResult>] = [
@@ -393,16 +394,6 @@ final class SkyCurrentStore {
     }
 
     // MARK: - Helpers
-
-    func upsertResult(_ res: ProbeResult) {
-        var copy = res
-        copy.isPinned = (copy.ip == pinnedIP)
-        copy.isFavorite = isFavorite(copy.ip)
-        if let loc = locationCache[copy.ip], !loc.isEmpty {
-            copy.location = loc
-        }
-        results.merge(copy)
-    }
 
     func syncPinnedFlags() {
         for idx in results.indices {

@@ -102,8 +102,8 @@ export function renderInspector(actions: InspectorActions) {
         </div>
       </div>
       <div class="inspector-empty">
-        <strong>Select an Akamai edge</strong>
-        <span>Inspect its route to AWS Tokyo, monitor live stability, or launch your browser routed to this node.</span>
+        <strong>No node selected</strong>
+        <span>Select a node to see its route to AWS Tokyo or launch your browser.</span>
       </div>
     `;
     return;
@@ -176,7 +176,7 @@ export function renderInspector(actions: InspectorActions) {
   const hostsLabel = state.env?.platform === 'linux' ? '/etc/hosts' : isPinned ? 'Hosts' : 'Hosts File';
 
   const launchTitle = !defaultBrowser
-    ? 'Install a Chromium browser, or pin this IP to your hosts file from the menu'
+    ? 'Install a Chromium browser, or pin this node to your hosts file from the menu'
     : isDefaultRoutedHere
       ? `${defaultBrowser.name} is already routed to ${sel.ip}`
       : `Launch ${defaultBrowser.name} using your default profile routed to ${sel.ip}`;
@@ -266,7 +266,7 @@ export function renderInspector(actions: InspectorActions) {
                 <div class="flyout-sep"></div>
                 <button class="flyout-item danger" id="remove-custom-btn" type="button" role="menuitem">
                   ${ICONS.trash}
-                  <span>Remove Custom IP</span>
+                  <span>Remove Custom Node</span>
                 </button>
               `
               : ''

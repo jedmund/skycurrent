@@ -10,7 +10,7 @@ struct ContentView: View {
         // Native macOS Table with system scroll edge effect under Liquid Glass toolbar
         Table(
             store.visibleResults,
-            selection: $store.selectedIP,
+            selection: tableSelection,
             sortOrder: $store.sortOrder,
             columnCustomization: $store.columnCustomization
         ) {
@@ -21,7 +21,7 @@ struct ContentView: View {
             }
             .width(24)
 
-            TableColumn("Akamai Edge", value: \.ip) { row in
+            TableColumn("Node", value: \.ip) { row in
                 EdgeAddressCell(
                     row: row,
                     isSlow: store.isSlow(row),
@@ -80,8 +80,7 @@ struct ContentView: View {
             },
             primaryAction: { selectedIDs in
                 guard let ip = selectedIDs.first else { return }
-                store.userPickedIP = true
-                store.selectedIP = ip
+                store.selectNode(ip)
                 if !store.isInspectorPresented {
                     store.isInspectorPresented = true
                 }
@@ -99,9 +98,9 @@ struct ContentView: View {
                     }
                 } else {
                     ContentUnavailableView(
-                        "No Akamai Nodes Scanned",
+                        "No Nodes Scanned",
                         systemImage: "waveform.path.ecg",
-                        description: Text("Click Scan to compare Akamai edge routes to AWS Japan.")
+                        description: Text("Click Scan to compare nodes by their connection to AWS Tokyo.")
                     )
                 }
             }
@@ -143,14 +142,9 @@ struct ContentView: View {
             let name = store.pendingRestartBrowser?.name ?? "This browser"
             let targetIP = store.pendingRestartIP ?? ""
             Text(
-                "\(name) is currently running. Chromium browsers only apply custom Akamai routing " +
+                "\(name) is currently running. Chromium browsers only apply custom node routing " +
                 "when launched fresh.\n\nQuit and relaunch with your default profile routed to \(targetIP)?"
             )
-        }
-        .onChange(of: store.selectedIP) { _, newVal in
-            if newVal != nil && !store.isScanning {
-                store.userPickedIP = true
-            }
         }
         .onAppear {
             store.openMainWindowHandler = { openWindow(id: "main") }
@@ -177,7 +171,7 @@ struct ContentView: View {
                 store.customIPError = nil
                 store.showCustomIPSheet = true
             } label: {
-                Label("Test IP", systemImage: "plus")
+                Label("Add Node", systemImage: "plus")
             }
             .help("Add a custom node IP")
         }
@@ -276,5 +270,21 @@ struct ContentView: View {
         colorScheme == .dark
             ? Color(red: 0.24, green: 0.89, blue: 0.54)
             : Color(red: 0.0, green: 0.45, blue: 0.28)
+    }
+}
+
+extension ContentView {
+    /// Marks a clicked row as the user's pick, so a scan doesn't move the selection.
+    private var tableSelection: Binding<String?> {
+        Binding(
+            get: { store.selectedIP },
+            set: { ip in
+                if let ip {
+                    store.selectNode(ip)
+                } else {
+                    store.selectedIP = nil
+                }
+            }
+        )
     }
 }

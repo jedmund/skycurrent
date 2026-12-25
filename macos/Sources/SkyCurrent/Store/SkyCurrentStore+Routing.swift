@@ -90,7 +90,11 @@ extension SkyCurrentStore {
                 isCurrent: existing?.isCurrent ?? false,
                 isPinned: target.isHostsPin
             )
-            let fresh = await ProbeEngine.probeEdgeIP(candidate: cand, baselineMs: baseMs, warmCount: 2)
+            let fresh = await RouteHealthEvaluator.confirmedTest(against: existing) {
+                await ProbeEngine.probeEdgeIP(candidate: cand, baselineMs: baseMs)
+            }
+            // A scan that started in the meantime reports its own warnings.
+            if Task.isCancelled || isScanning { return }
             if fresh.error != nil {
                 routeAlert = RouteHealthAlert(
                     ip: target.ip,
@@ -101,9 +105,7 @@ extension SkyCurrentStore {
                 )
                 return
             }
-            if let prev = existing, prev.error == nil, prev.originTtfbMs > 0,
-               (fresh.originTtfbMs - prev.originTtfbMs) >= 35
-            {
+            if let prev = existing, RouteHealthEvaluator.isSlower(fresh, than: prev) {
                 let delta = fresh.originTtfbMs - prev.originTtfbMs
                 routeAlert = RouteHealthAlert(
                     ip: target.ip,
@@ -134,7 +136,7 @@ extension SkyCurrentStore {
             alert.alertStyle = .informational
             alert.messageText = "Restart \(browser.name)?"
             alert.informativeText =
-                "\(browser.name) is currently running. Chromium browsers only apply custom Akamai routing " +
+                "\(browser.name) is currently running. Chromium browsers only apply custom node routing " +
                 "when launched fresh.\n\nQuit and relaunch with your default profile routed to \(ip)?"
             alert.addButton(withTitle: "Restart \(browser.name)")
             alert.addButton(withTitle: "Cancel")

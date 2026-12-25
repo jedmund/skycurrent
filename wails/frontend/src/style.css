@@ -418,13 +418,14 @@ html[data-mica="true"] #app {
 }
 
 .cmd-split #scan-btn {
+  border-right: 0;
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
 }
 
 .cmd-split #scan-drop-btn {
   width: 26px;
-  margin-left: -1px;
+  border-left: 0;
   padding: 0;
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;

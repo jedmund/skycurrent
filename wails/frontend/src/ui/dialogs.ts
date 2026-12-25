@@ -29,7 +29,7 @@ export function renderCustomDialog() {
   const submitBtn = document.getElementById('custom-ip-submit') as HTMLButtonElement | null;
   if (submitBtn) {
     submitBtn.disabled = state.customBusy;
-    submitBtn.innerHTML = state.customBusy ? '<span class="spinner"></span><span>Probing…</span>' : 'Probe IP';
+    submitBtn.innerHTML = state.customBusy ? '<span class="spinner"></span><span>Adding…</span>' : 'Add';
   }
 }
 
@@ -121,7 +121,7 @@ export function renderSettingsDialog(actions: SettingsActions) {
                 .join('')}
             </div>
           `
-          : `<div class="settings-empty">No favorite edge nodes. Click the star next to any node to keep it in the list.</div>`
+          : `<div class="settings-empty">No favorite nodes. Click the star next to any node to keep it in the list.</div>`
       }
     </div>
   `;
@@ -130,7 +130,7 @@ export function renderSettingsDialog(actions: SettingsActions) {
     state.customIPs.length > 0
       ? `
         <div class="dialog-section">
-          <div class="dialog-section-label">Saved Custom IPs</div>
+          <div class="dialog-section-label">Saved Custom Nodes</div>
           <div class="settings-routes-list">
             ${state.customIPs
               .map(
@@ -175,7 +175,7 @@ export function renderSettingsDialog(actions: SettingsActions) {
       <label class="fluent-toggle-row">
         <span class="fluent-toggle-label">
           <span>Show favorites first</span>
-          <span class="fluent-toggle-sub">Keep favorited edge nodes pinned at the top of the table.</span>
+          <span class="fluent-toggle-sub">Keep favorite nodes pinned at the top of the table.</span>
         </span>
         <span class="fluent-switch">
           <input type="checkbox" id="toggle-favorites-first" ${state.sortFavoritesFirst ? 'checked' : ''} />

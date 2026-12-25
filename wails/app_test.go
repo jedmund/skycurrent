@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"reflect"
 	"strings"
@@ -36,6 +37,44 @@ func TestMergeResultKeepsGoodResult(t *testing.T) {
 	results = mergeResult(results, ProbeResult{IP: "23.1.1.2", OriginTTFBMs: 130})
 	if len(results) != 2 || results[0].OriginTTFBMs != 121 || results[1].OriginTTFBMs != 130 {
 		t.Fatalf("unexpected results after merging: %+v", results)
+	}
+}
+
+func TestKeepCandidate(t *testing.T) {
+	found := []Candidate{{IP: "23.1.1.1", Sources: []string{"Quad9"}}}
+	keep := &Candidate{IP: "23.1.1.2", Sources: []string{"Level3"}}
+
+	if got := keepCandidate(found, nil, ""); len(got) != 1 {
+		t.Fatalf("nothing selected: got %v", got)
+	}
+	if got := keepCandidate(found, &found[0], ""); len(got) != 1 {
+		t.Fatalf("already found: got %v", got)
+	}
+	got := keepCandidate(found, keep, "23.1.1.2")
+	if len(got) != 2 || got[1].IP != "23.1.1.2" || !got[1].IsPinned || got[1].Sources[0] != "Level3" {
+		t.Fatalf("selected node not kept: got %v", got)
+	}
+}
+
+func TestSlowerWarningNeedsConfirmation(t *testing.T) {
+	previous := &ProbeResult{IP: "23.1.1.1", OriginTTFBMs: 115}
+	for _, tc := range []struct {
+		name  string
+		times []float64
+		warns bool
+	}{
+		{"normal, tested once", []float64{120}, false},
+		{"one slow moment", []float64{160, 122}, false},
+		{"still slow", []float64{160, 158}, true},
+	} {
+		calls := 0
+		res := confirmedTest(context.Background(), previous, 0, func() ProbeResult {
+			calls++
+			return ProbeResult{IP: "23.1.1.1", OriginTTFBMs: tc.times[calls-1]}
+		})
+		if calls != len(tc.times) || isSlower(res, previous) != tc.warns {
+			t.Fatalf("%s: %d tests, result %.0f ms, warns %v", tc.name, calls, res.OriginTTFBMs, isSlower(res, previous))
+		}
 	}
 }
 

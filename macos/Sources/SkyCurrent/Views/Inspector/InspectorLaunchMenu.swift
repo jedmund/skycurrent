@@ -84,7 +84,7 @@ struct InspectorLaunchMenu: View {
             Button(role: .destructive) {
                 store.removeCustomIP(ip)
             } label: {
-                Label("Remove Custom IP", systemImage: "trash")
+                Label("Remove Custom Node", systemImage: "trash")
             }
         }
     }

@@ -163,7 +163,7 @@ export function renderSettingsDialog(actions: SettingsActions) {
       <div class="fluent-select-row">
         <span class="fluent-toggle-label">
           <span>Auto-refresh nodes</span>
-          <span class="fluent-toggle-sub">Automatically rescan Akamai edge nodes on an interval. Right-click Scan to change quickly.</span>
+          <span class="fluent-toggle-sub">Re-scan nodes automatically. You can also set this from the menu beside Scan.</span>
         </span>
         <select class="fluent-select" id="select-auto-refresh">
           ${AUTO_REFRESH_OPTIONS.map(

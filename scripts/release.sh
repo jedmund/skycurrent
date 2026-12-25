@@ -28,3 +28,4 @@ git tag -a "$TAG" -m "SkyCurrent ${TAG} (build ${APP_BUILD})"
 git push origin main "$TAG"
 
 echo "Pushed ${TAG}. GitLab CI will build macOS, Windows, and Linux and publish the release:"
+echo "  https://github.com/jedmund/skycurrent/releases"

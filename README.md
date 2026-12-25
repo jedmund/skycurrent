@@ -72,7 +72,9 @@ Requires Go, Node.js, Wails v2, `libgtk-3-dev`, and `libwebkit2gtk-4.1-dev` (or 
 
 ## Releases
 
-Pushing a version tag (`v*`) triggers `.gitlab-ci.yml`, which builds macOS (on the Apple Silicon runner), Windows, and Linux in parallel, uploads binaries + `SHA256SUMS.txt` to the GitLab Generic Package Registry, and publishes a GitLab Release.
+Pushing a version tag (`v*`) triggers `.gitlab-ci.yml`, which builds macOS (on the Apple Silicon runner), Windows, and Linux in parallel, uploads binaries + `SHA256SUMS.txt` to the GitLab Generic Package Registry, and publishes a GitLab Release. The same files are then published as a [GitHub release](https://github.com/jedmund/skycurrent/releases).
+
+Development happens on GitLab. The GitHub repository is a mirror of `main` and the version tags.
 
 ```bash
 ./scripts/release.sh 1.0.1

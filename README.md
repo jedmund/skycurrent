@@ -27,6 +27,25 @@ There are a few other features you can explore for yourself, such as:
 
 Visit the [Releases page](https://github.com/jedmund/skycurrent/releases) for the most up-to-date version of the app for your platform. SkyCurrent is built for macOS, Windows, and some Linux desktop environments.
 
+## Q&A
+
+**What browsers are supported?**
+
+- Google Chrome
+- Microsoft Edge
+- Vivaldi
+- SRWare Iron
+- Brave
+- Chromium
+
+**Is there any risk to my account for using this tool?**
+
+No, there should be no risk. This tool doesn't touch Granblue Fantasy in any way, and just uses public information to let you connect to faster servers.
+
+**There's a banner in my browser after I route my browser via SkyCurrent. How do I turn it off?**
+
+This banner is harmless and is your browser doing its job. You can disable the banner in SkyCurrent's settings. Go to **Browser** -> **Hide Chromium flag warning banner** and it should go away the next time you launch your browser from SkyCurrent.
+
 ## How to build
 
 Build numbers are tracked in `version.json` and incremented automatically by the build scripts (pass `--no-bump` to rebuild without incrementing).
@@ -71,3 +90,11 @@ Requires Go, Node.js, Wails v2, `libgtk-3-dev`, and `libwebkit2gtk-4.1-dev` (or 
 # Install binary, icon, and .desktop entry to ~/.local
 ./scripts/install-linux.sh
 ```
+
+## Contributing
+
+Found a bug or have an idea? [Open an issue](https://github.com/jedmund/skycurrent/issues). This repository is a mirror, so please open an issue before working on a pull request. See [CONTRIBUTING.md](CONTRIBUTING.md) for code guidelines.
+
+## License
+
+SkyCurrent is available under the [MIT License](LICENSE).

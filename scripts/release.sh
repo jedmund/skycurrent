@@ -25,6 +25,11 @@ fi
 git add version.json wails/wails.json
 git commit -m "Release ${TAG} (build ${APP_BUILD})"
 git tag -a "$TAG" -m "SkyCurrent ${TAG} (build ${APP_BUILD})"
+
+echo "Release notes:"
+"$ROOT_DIR/scripts/release-notes.sh" "$TAG"
+echo
+
 git push origin main "$TAG"
 
 echo "Pushed ${TAG}. GitLab CI will build macOS, Windows, and Linux and publish the release:"

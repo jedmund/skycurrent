@@ -7,180 +7,124 @@ struct ContentView: View {
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
-        SplitInspectorContainer(
-            isInspectorPresented: $store.isInspectorPresented,
-            isCenterToolbarVisible: $store.isCenterToolbarVisible,
-            isInspectorToolbarVisible: $store.isInspectorToolbarVisible,
-            centerToolbarOpacity: $store.centerToolbarOpacity,
-            inspectorToolbarOpacity: $store.inspectorToolbarOpacity,
-            minInspectorWidth: 330,
-            idealInspectorWidth: 356,
-            maxInspectorWidth: 420,
-            onBuildScanContextMenu: { buildAutoRefreshContextMenu() },
-            onBuildColumnsContextMenu: { buildColumnsContextMenu() }
+        // Native macOS Table with system scroll edge effect under Liquid Glass toolbar
+        Table(
+            store.visibleResults,
+            selection: $store.selectedIP,
+            sortOrder: $store.sortOrder,
+            columnCustomization: $store.columnCustomization
         ) {
-            // Main pane: Native macOS Table with system scroll edge effect under Liquid Glass toolbar
-            Table(
-                store.visibleResults,
-                selection: $store.selectedIP,
-                sortOrder: $store.sortOrder,
-                columnCustomization: $store.columnCustomization
-            ) {
-                TableColumn("", value: \.sortFavoriteKey) { row in
-                    FavoriteStarCell(isFavorite: row.isFavorite) {
-                        store.toggleFavorite(row.ip)
-                    }
-                }
-                .width(24)
-
-                TableColumn("Akamai Edge", value: \.ip) { row in
-                    EdgeAddressCell(
-                        row: row,
-                        isSlow: store.isSlow(row),
-                        isBest: store.bestResult?.ip == row.ip,
-                        activeBrowsers: store.activeBrowsers(for: row.ip),
-                        windAccentColor: windAccentColor
-                    )
-                }
-                .width(min: 165, ideal: 190)
-                .customizationID("ip")
-                .disabledCustomizationBehavior(.visibility)
-
-                TableColumn("Location", value: \.location) { row in
-                    Text(row.location.isEmpty ? "—" : row.location)
-                        .foregroundStyle(row.location.isEmpty ? .tertiary : .secondary)
-                }
-                .width(min: 96, ideal: 120)
-                .customizationID("location")
-
-                TableColumn("Resolver", value: \.primaryResolverLabel) { row in
-                    Text(row.primaryResolverLabel)
-                        .foregroundStyle(.secondary)
-                        .help(row.sources.joined(separator: ", "))
-                }
-                .width(min: 100, ideal: 122)
-                .customizationID("resolver")
-
-                TableColumn("Edge", value: \.sortEdgeKey) { row in
-                    EdgePingCell(row: row, isRetesting: store.retestingIP == row.ip)
-                }
-                .width(min: 64, ideal: 76)
-                .customizationID("edge")
-
-                TableColumn("Origin TTFB", value: \.sortOriginKey) { row in
-                    OriginTTFBCell(
-                        row: row,
-                        isOptimal: store.isOptimal(row),
-                        isSlow: store.isSlow(row),
-                        windAccentColor: windAccentColor
-                    )
-                }
-                .width(min: 84, ideal: 94)
-                .customizationID("originTtfb")
-
-                TableColumn("vs Tokyo", value: \.sortDeltaKey) { row in
-                    DeltaCell(row: row, baselineMs: store.baseline?.ttfbMs ?? 0)
-                }
-                .width(min: 76, ideal: 88)
-                .customizationID("vsTokyo")
-            }
-            .tableStyle(.inset(alternatesRowBackgrounds: false))
-            .contextMenu(
-                forSelectionType: String.self,
-                menu: { selectedIDs in
-                    rowContextMenu(for: selectedIDs)
-                },
-                primaryAction: { selectedIDs in
-                    guard let ip = selectedIDs.first else { return }
-                    store.userPickedIP = true
-                    store.selectedIP = ip
-                    if !store.isInspectorPresented {
-                        store.isInspectorPresented = true
-                    }
-                }
-            )
-            .overlay {
-                if store.visibleResults.isEmpty {
-                    if store.isScanning {
-                        VStack(spacing: 10) {
-                            ProgressView()
-                                .controlSize(.regular)
-                            Text(store.scanPhaseMessage.isEmpty ? "Discovering Akamai nodes…" : store.scanPhaseMessage)
-                                .font(.callout)
-                                .foregroundStyle(.secondary)
-                        }
-                    } else {
-                        ContentUnavailableView(
-                            "No Akamai Nodes Scanned",
-                            systemImage: "waveform.path.ecg",
-                            description: Text("Click Scan to compare Akamai edge routes to AWS Japan.")
-                        )
-                    }
+            TableColumn("", value: \.sortFavoriteKey) { row in
+                FavoriteStarCell(isFavorite: row.isFavorite) {
+                    store.toggleFavorite(row.ip)
                 }
             }
-            .safeAreaBar(edge: .bottom) {
-                BottomStatusBar(store: store, windAccentColor: windAccentColor)
+            .width(24)
+
+            TableColumn("Akamai Edge", value: \.ip) { row in
+                EdgeAddressCell(
+                    row: row,
+                    isSlow: store.isSlow(row),
+                    isBest: store.bestResult?.ip == row.ip,
+                    activeBrowsers: store.activeBrowsers(for: row.ip),
+                    windAccentColor: windAccentColor
+                )
             }
-        } inspector: {
-            InspectorView(store: store)
+            .width(min: 165, ideal: 190)
+            .customizationID("ip")
+            .disabledCustomizationBehavior(.visibility)
+
+            TableColumn("Location", value: \.location) { row in
+                Text(row.location.isEmpty ? "—" : row.location)
+                    .foregroundStyle(row.location.isEmpty ? .tertiary : .secondary)
+            }
+            .width(min: 96, ideal: 120)
+            .customizationID("location")
+
+            TableColumn("Resolver", value: \.primaryResolverLabel) { row in
+                Text(row.primaryResolverLabel)
+                    .foregroundStyle(.secondary)
+                    .help(row.sources.joined(separator: ", "))
+            }
+            .width(min: 100, ideal: 122)
+            .customizationID("resolver")
+
+            TableColumn("Edge", value: \.sortEdgeKey) { row in
+                EdgePingCell(row: row, isRetesting: store.retestingIP == row.ip)
+            }
+            .width(min: 64, ideal: 76)
+            .customizationID("edge")
+
+            TableColumn("Origin TTFB", value: \.sortOriginKey) { row in
+                OriginTTFBCell(
+                    row: row,
+                    isOptimal: store.isOptimal(row),
+                    isSlow: store.isSlow(row),
+                    windAccentColor: windAccentColor
+                )
+            }
+            .width(min: 84, ideal: 94)
+            .customizationID("originTtfb")
+
+            TableColumn("vs Tokyo", value: \.sortDeltaKey) { row in
+                DeltaCell(row: row, baselineMs: store.baseline?.ttfbMs ?? 0)
+            }
+            .width(min: 76, ideal: 88)
+            .customizationID("vsTokyo")
         }
-        .ignoresSafeArea(.container, edges: .top)
+        .tableStyle(.inset(alternatesRowBackgrounds: false))
+        .contextMenu(
+            forSelectionType: String.self,
+            menu: { selectedIDs in
+                rowContextMenu(for: selectedIDs)
+            },
+            primaryAction: { selectedIDs in
+                guard let ip = selectedIDs.first else { return }
+                store.userPickedIP = true
+                store.selectedIP = ip
+                if !store.isInspectorPresented {
+                    store.isInspectorPresented = true
+                }
+            }
+        )
+        .overlay {
+            if store.visibleResults.isEmpty {
+                if store.isScanning {
+                    VStack(spacing: 10) {
+                        ProgressView()
+                            .controlSize(.regular)
+                        Text(store.scanPhaseMessage.isEmpty ? "Discovering Akamai nodes…" : store.scanPhaseMessage)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    }
+                } else {
+                    ContentUnavailableView(
+                        "No Akamai Nodes Scanned",
+                        systemImage: "waveform.path.ecg",
+                        description: Text("Click Scan to compare Akamai edge routes to AWS Japan.")
+                    )
+                }
+            }
+        }
+        .safeAreaBar(edge: .bottom) {
+            BottomStatusBar(store: store, windAccentColor: windAccentColor)
+        }
+        // Size the panes, not the window: a minimum width around the whole view makes the
+        // inspector slide halfway open and then snap.
+        .frame(minWidth: 464, minHeight: 468)
         .navigationTitle("SkyCurrent")
         .navigationSubtitle(store.subtitleText)
-        .toolbar {
-            if store.isCenterToolbarVisible {
-                ToolbarItemGroup(placement: .primaryAction) {
-                    Button {
-                        store.customIPError = nil
-                        store.showCustomIPSheet = true
-                    } label: {
-                        Label("Test IP", systemImage: "plus")
-                    }
-                    .opacity(store.centerToolbarOpacity)
-                    .help("Test a custom Akamai edge IP (⇧⌘I)")
-
-                    Button {
-                        if !store.isScanning {
-                            store.startScan()
-                        }
-                    } label: {
-                        if store.isScanning {
-                            ProgressView()
-                                .controlSize(.small)
-                                .frame(width: 16, height: 16)
-                        } else {
-                            Label("Scan Nodes", systemImage: "arrow.trianglehead.2.clockwise.rotate.90")
-                        }
-                    }
-                    .opacity(store.centerToolbarOpacity)
-                    .help(scanButtonTooltip)
-                }
-            }
-
-            // Built-in NSToolbar button well for the inspector (only present when inspector is open)
-            if store.isInspectorToolbarVisible {
-                ToolbarSpacer(.flexible)
-
-                ToolbarItemGroup(placement: .primaryAction) {
-                    inspectorToolbarButtons
-                        .opacity(store.inspectorToolbarOpacity)
-                }
-            }
-
-            ToolbarSpacer(.fixed)
-
-            // Always the right-most standalone button so users never move the mouse to toggle the sidebar
-            ToolbarItem(placement: .primaryAction) {
-                Button {
-                    store.isInspectorPresented.toggle()
-                } label: {
-                    Label(
-                        store.isInspectorPresented ? "Hide Inspector" : "Show Inspector",
-                        systemImage: "sidebar.trailing"
-                    )
-                }
-                .help(store.isInspectorPresented ? "Hide Inspector (⌃⌘I)" : "Show Inspector (⌃⌘I)")
-            }
+        .toolbar { mainToolbar }
+        .inspector(isPresented: $store.isInspectorPresented) {
+            InspectorView(store: store)
+                .inspectorColumnWidth(min: 330, ideal: 356, max: 420)
+                .toolbar { inspectorToolbar }
+        }
+        .background {
+            RightClickMenus(
+                onBuildScanContextMenu: { buildAutoRefreshContextMenu() },
+                onBuildColumnsContextMenu: { buildColumnsContextMenu() }
+            )
         }
         .sheet(isPresented: $store.showCustomIPSheet) {
             CustomIPSheet(store: store)
@@ -225,7 +169,62 @@ struct ContentView: View {
         return "Scan Akamai nodes (⌘R) · Right-click for auto-refresh"
     }
 
-    // MARK: - Inspector Built-in Toolbar Buttons
+    // MARK: - Toolbar
+
+    @ToolbarContentBuilder
+    private var mainToolbar: some ToolbarContent {
+        ToolbarItemGroup(placement: .primaryAction) {
+            Button {
+                store.customIPError = nil
+                store.showCustomIPSheet = true
+            } label: {
+                Label("Test IP", systemImage: "plus")
+            }
+            .help("Test a custom Akamai edge IP (⇧⌘I)")
+
+            Button {
+                if !store.isScanning {
+                    store.startScan()
+                }
+            } label: {
+                if store.isScanning {
+                    ProgressView()
+                        .controlSize(.small)
+                        .frame(width: 16, height: 16)
+                } else {
+                    Label("Scan Nodes", systemImage: "arrow.trianglehead.2.clockwise.rotate.90")
+                }
+            }
+            .help(scanButtonTooltip)
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var inspectorToolbar: some ToolbarContent {
+        // Always present, so the sidebar button stays at the edge while the inspector closes
+        ToolbarSpacer(.flexible)
+
+        if store.isInspectorPresented {
+            ToolbarItemGroup(placement: .primaryAction) {
+                inspectorToolbarButtons
+            }
+
+            ToolbarSpacer(.fixed)
+        }
+
+        // Always the right-most standalone button so users never move the mouse to toggle the sidebar
+        ToolbarItem(placement: .primaryAction) {
+            Button {
+                store.isInspectorPresented.toggle()
+            } label: {
+                Label(
+                    store.isInspectorPresented ? "Hide Inspector" : "Show Inspector",
+                    systemImage: "sidebar.trailing"
+                )
+            }
+            .help(store.isInspectorPresented ? "Hide Inspector (⌃⌘I)" : "Show Inspector (⌃⌘I)")
+        }
+    }
 
     @ViewBuilder
     private var inspectorToolbarButtons: some View {

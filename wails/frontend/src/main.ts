@@ -22,32 +22,32 @@ import {
 } from '../wailsjs/go/main/App';
 import { main } from '../wailsjs/go/models';
 import { ClipboardSetText, EventsOn } from '../wailsjs/runtime/runtime';
-import { renderCustomDialog, renderSettingsDialog, type SettingsActions } from './dialogs';
-import { renderInspector, type InspectorActions } from './inspector';
-import { fmtMs } from './ranking';
-import { mountShell } from './shell';
+import { renderCustomDialog, renderSettingsDialog, type SettingsActions } from './ui/dialogs';
+import { renderInspector, type InspectorActions } from './ui/inspector';
+import { fmtMs } from './lib/ranking';
+import { mountShell } from './ui/shell';
 import {
   activeBrowsersForIP,
   getBestResult,
   getDefaultBrowser,
   isFavoriteIP,
   state,
-} from './state';
+} from './lib/state';
 import {
   renderCommandBar,
   renderFilterButtons,
   renderProgress,
   renderStatusStrip,
-} from './statusBar';
+} from './ui/statusBar';
 import {
   openAutoRefreshContextMenu,
   renderTable,
   renderTableHead,
   syncSelectedRow,
   type TableActions,
-} from './table';
-import { applyWindowsAccentColor } from './theme';
-import { AUTO_REFRESH_OPTIONS, type LiveSample, type ScanProgress } from './types';
+} from './ui/table';
+import { applyWindowsAccentColor } from './ui/theme';
+import { AUTO_REFRESH_OPTIONS, type LiveSample, type ScanProgress } from './lib/types';
 
 let statusTimer: number | undefined;
 

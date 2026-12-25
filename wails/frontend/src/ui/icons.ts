@@ -1,10 +1,10 @@
-import vivaldiSvg from './assets/browsers/vivaldi.svg';
-import chromeSvg from './assets/browsers/chrome.svg';
-import ironSvg from './assets/browsers/iron.svg';
-import edgeSvg from './assets/browsers/edge.svg';
-import braveSvg from './assets/browsers/brave.svg';
-import chromiumSvg from './assets/browsers/chromium.svg';
-import type { main } from '../wailsjs/go/models';
+import vivaldiSvg from '../assets/browsers/vivaldi.svg';
+import chromeSvg from '../assets/browsers/chrome.svg';
+import ironSvg from '../assets/browsers/iron.svg';
+import edgeSvg from '../assets/browsers/edge.svg';
+import braveSvg from '../assets/browsers/brave.svg';
+import chromiumSvg from '../assets/browsers/chromium.svg';
+import type { main } from '../../wailsjs/go/models';
 
 export const BROWSER_FALLBACK_ICONS: Record<string, string> = {
   vivaldi: vivaldiSvg,

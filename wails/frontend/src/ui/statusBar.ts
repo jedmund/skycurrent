@@ -1,5 +1,5 @@
 import { ICONS, getBrowserIconUrl } from './icons';
-import { escapeHtml, fmtMs } from './ranking';
+import { escapeHtml, fmtMs } from '../lib/ranking';
 import {
   cycleBottomPillMode,
   getAvailableBottomPillModes,
@@ -7,8 +7,8 @@ import {
   getCurrentResult,
   getResolvedBottomPillMode,
   state,
-} from './state';
-import { AUTO_REFRESH_OPTIONS } from './types';
+} from '../lib/state';
+import { AUTO_REFRESH_OPTIONS } from '../lib/types';
 
 export interface StatusStripActions {
   onSelectRow: (ip: string, openInspector?: boolean) => void;

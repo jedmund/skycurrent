@@ -1,7 +1,7 @@
 import { ICONS, getBrowserIconUrl } from './icons';
-import { escapeHtml } from './ranking';
-import { getDefaultBrowser, saveSortFavoritesFirst, state } from './state';
-import { AUTO_REFRESH_OPTIONS } from './types';
+import { escapeHtml } from '../lib/ranking';
+import { getDefaultBrowser, saveSortFavoritesFirst, state } from '../lib/state';
+import { AUTO_REFRESH_OPTIONS } from '../lib/types';
 
 export interface SettingsActions {
   onSetDefaultBrowser: (browserId: string) => void;

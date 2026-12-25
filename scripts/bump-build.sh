@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 VERSION_FILE="$ROOT_DIR/version.json"
-WAILS_JSON="$ROOT_DIR/wails.json"
+WAILS_JSON="$ROOT_DIR/wails/wails.json"
 
 BUMP=1
 NEW_VERSION=""

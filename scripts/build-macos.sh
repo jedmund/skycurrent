@@ -32,10 +32,10 @@ mkdir -p "$MACOS_BIN_DIR" "$RESOURCES_DIR"
 cp "$BIN_PATH" "$MACOS_BIN_DIR/SkyCurrent"
 chmod +x "$MACOS_BIN_DIR/SkyCurrent"
 
-# Build AppIcon.icns from build/appicon.png
+# Build AppIcon.icns from wails/build/appicon.png
 ICONSET_DIR="$(mktemp -d)/AppIcon.iconset"
 mkdir -p "$ICONSET_DIR"
-SRC_ICON="$ROOT_DIR/build/appicon.png"
+SRC_ICON="$ROOT_DIR/wails/build/appicon.png"
 
 for size in 16 32 128 256 512; do
   sips -z "$size" "$size" "$SRC_ICON" --out "$ICONSET_DIR/icon_${size}x${size}.png" >/dev/null

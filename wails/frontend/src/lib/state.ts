@@ -1,4 +1,4 @@
-import type { main } from '../wailsjs/go/models';
+import type { main } from '../../wailsjs/go/models';
 import { filterVisibleResults } from './ranking';
 import {
   TABLE_COLUMNS,

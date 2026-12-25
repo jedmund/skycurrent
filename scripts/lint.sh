@@ -36,24 +36,24 @@ run_swiftlint() {
 
 run_go_checks() {
   if [ "$MODE" = "--fix" ]; then
-    gofmt -w ./*.go
+    gofmt -w wails/*.go
   fi
   local unformatted
-  unformatted="$(gofmt -l ./*.go)"
+  unformatted="$(gofmt -l wails/*.go)"
   if [ -n "$unformatted" ]; then
     echo "Unformatted Go files (run gofmt -w):" >&2
     echo "$unformatted" >&2
     return 1
   fi
-  CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go vet ./...
+  CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go vet -C wails ./...
 }
 
 run_frontend_checks() {
-  if [ ! -d frontend/node_modules ]; then
-    echo "lint: skipping frontend checks (frontend/node_modules not installed)"
+  if [ ! -d wails/frontend/node_modules ]; then
+    echo "lint: skipping frontend checks (wails/frontend/node_modules not installed)"
     return 0
   fi
-  (cd frontend && npx tsc --noEmit && npm test)
+  (cd wails/frontend && npx tsc --noEmit && npm test)
 }
 
 case "$MODE" in

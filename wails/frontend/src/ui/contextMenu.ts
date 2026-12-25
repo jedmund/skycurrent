@@ -1,6 +1,6 @@
 import { ICONS } from './icons';
-import { escapeHtml } from './ranking';
-import { state } from './state';
+import { escapeHtml } from '../lib/ranking';
+import { state } from '../lib/state';
 
 export interface ContextMenuItem {
   type?: 'item' | 'separator' | 'header';

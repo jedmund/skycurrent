@@ -1,4 +1,4 @@
-import type { main } from '../wailsjs/go/models';
+import type { main } from '../../wailsjs/go/models';
 import { showContextMenu, type ContextMenuItem } from './contextMenu';
 import { ICONS, getBrowserIconUrl } from './icons';
 import {
@@ -7,7 +7,7 @@ import {
   fmtMs,
   latencyClass,
   primaryResolverLabel,
-} from './ranking';
+} from '../lib/ranking';
 import {
   activeBrowsersForIP,
   getBestResult,
@@ -19,8 +19,8 @@ import {
   saveHiddenColumns,
   saveSortFavoritesFirst,
   state,
-} from './state';
-import { AUTO_REFRESH_OPTIONS, TABLE_COLUMNS, type SortKey } from './types';
+} from '../lib/state';
+import { AUTO_REFRESH_OPTIONS, TABLE_COLUMNS, type SortKey } from '../lib/types';
 
 export interface TableActions {
   onSelectRow: (ip: string, openInspector?: boolean) => void;

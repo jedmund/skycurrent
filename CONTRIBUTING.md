@@ -6,12 +6,12 @@ SkyCurrent is a cross-platform desktop app for finding faster Akamai edge PoPs f
 
 SkyCurrent has two frontends that must stay in feature and terminology parity:
 
-- **`macos/`** — Native macOS 26+ Swift 6 / SwiftUI app (`Network.framework`, Swift Charts, AppKit `NSSplitViewController` inspector, `NSStatusItem` menu bar). Never overwrite `build/bin/SkyCurrent.app` with Wails.
-- **Root Go code + `frontend/`** — Windows (Win11 Mica / Win10 Fluent 2 + Win32 System Tray) and Linux (GNOME Libadwaita & KDE Plasma Breeze + D-Bus StatusNotifierItem tray) app built with Go and Wails v2.
+- **`macos/`** — Native macOS 26+ Swift 6 / SwiftUI app (`Network.framework`, Swift Charts, AppKit `NSSplitViewController` inspector, `NSStatusItem` menu bar). Never build it with Wails.
+- **`wails/`** — Windows (Win11 Mica / Win10 Fluent 2 + Win32 System Tray) and Linux (GNOME Libadwaita & KDE Plasma Breeze + D-Bus StatusNotifierItem tray) app built with Go and Wails v2.
 
 When adding or changing user-facing behavior:
 
-- Implement it on **both** `macos/` and Go + `frontend/` in the same MR unless the change is strictly OS-specific (such as macOS Dock/menu bar mode or Linux Flatpak browser discovery).
+- Implement it on **both** `macos/` and `wails/` in the same MR unless the change is strictly OS-specific (such as macOS Dock/menu bar mode or Linux Flatpak browser discovery).
 - Keep shared contracts synchronized across Swift and Go/TypeScript:
   - Resolver catalog, AWS Tokyo baseline host (`dynamodb.ap-northeast-1.amazonaws.com`), and probe path (`/r?t=`).
   - Route health thresholds (latency degradation / unreachable alerts).
@@ -30,7 +30,7 @@ Keep files focused around one responsibility:
 - **Swift:** Warn at 400 lines, cap at 600 lines (enforced by `.swiftlint.yml`).
 - **Go, TypeScript, CSS:** Target under 500 lines per production file.
 
-The limit is a backstop, not a target. Existing oversized files (`frontend/src/main.ts`, `frontend/src/style.css`, `app.go`, `SkyCurrentStore.swift`, `ProbeEngine.swift`, `probe.go`, etc.) are tracked via `.swiftlint-baseline.json` (for Swift) and should shrink when touched rather than grow further. Split along real responsibilities (state, probing, dialogs, rendering), never into arbitrary `Part1`/`Part2` fragments.
+The limit is a backstop, not a target. Existing oversized files (`wails/frontend/src/main.ts`, `wails/frontend/src/style.css`, `app.go`, `SkyCurrentStore.swift`, `ProbeEngine.swift`, `probe.go`, etc.) are tracked via `.swiftlint-baseline.json` (for Swift) and should shrink when touched rather than grow further. Split along real responsibilities (state, probing, dialogs, rendering), never into arbitrary `Part1`/`Part2` fragments.
 
 ### Swift (macOS)
 
@@ -45,9 +45,9 @@ The limit is a backstop, not a target. Existing oversized files (`frontend/src/m
 - Keep platform-specific syscalls isolated behind build tags (`*_windows.go`, `*_linux.go`, `*_darwin.go`, `*_other.go`).
 - Never leave goroutines without a cancellation path (`context.Context` or stop channel) and clean up timers/tray resources in `shutdown`.
 - Validate IP addresses and untrusted inputs at boundaries (`net.ParseIP(...).To4()`).
-- Regenerate Wails bindings (`wails generate module`) whenever exported `App` methods or structs change.
+- Regenerate Wails bindings (`wails generate module` from `wails/`) whenever exported `App` methods or structs change.
 
-### TypeScript & CSS (`frontend/`)
+### TypeScript & CSS (`wails/frontend/`)
 
 - Strict TypeScript (`strict`, `noUnusedLocals`, `noUnusedParameters`, `noImplicitReturns`). Avoid `any`, `@ts-ignore`, and `@ts-expect-error`.
 - Use CSS custom properties from the theme blocks (Fluent 2, GNOME Libadwaita, KDE Breeze) rather than hardcoded per-component colors.
@@ -64,9 +64,9 @@ The limit is a backstop, not a target. Existing oversized files (`frontend/src/m
 | All local lints (SwiftLint, `gofmt`, `go vet`, `tsc`) | `./scripts/lint.sh` |
 | macOS unit tests | `(cd macos && swift test)` |
 | macOS production `.app` build | `./scripts/build-macos.sh --no-bump` |
-| Frontend typecheck & bundle | `(cd frontend && npm run build)` |
-| Go unit tests (offline-safe) | `go test -run TestBuildUpdatedHostsContent ./...` |
-| Windows cross-compile vet | `CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go vet ./...` |
+| Frontend typecheck & bundle | `(cd wails/frontend && npm run build)` |
+| Go unit tests (offline-safe) | `(cd wails && go test -run TestBuildUpdatedHostsContent ./...)` |
+| Windows cross-compile vet | `(cd wails && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go vet ./...)` |
 | Windows production `.exe` build | `./scripts/build-windows.sh --no-bump` |
 | Linux build (native or Docker on macOS) | `./scripts/build-linux.sh --no-bump` |
 
@@ -79,5 +79,5 @@ Run focused validation for the platforms you touched and report what ran and pas
 - Keep commits focused: separate refactors from behavior changes and generated Wails bindings/build bumps from feature edits where practical.
 - Never pass `--no-verify` or `--no-gpg-sign`.
 - Do not include AI or tool attribution (`Co-Authored-By`, session trailers, etc.) in commits or MR descriptions.
-- Do not commit build outputs (`build/bin/`, `dist/`, `frontend/dist/`, `macos/.build/`).
+- Do not commit build outputs (`build/bin/`, `dist/`, `wails/build/bin/`, `wails/frontend/dist/`, `macos/.build/`).
 - Cut releases with `./scripts/release.sh <version>` (pushes a `v*` tag that builds macOS, Windows, and Linux and publishes a GitLab Release via `.gitlab-ci.yml`).

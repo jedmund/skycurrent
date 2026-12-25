@@ -99,9 +99,8 @@ final class RightClickMenusView: NSView {
                 }
                 let localPt = itemView.convert(pt, from: nil)
                 if itemView.bounds.contains(localPt),
-                   (item.label.localizedCaseInsensitiveContains("Scan")
-                    || (item.toolTip?.localizedCaseInsensitiveContains("Scan") ?? false))
-                {
+                   item.label.localizedCaseInsensitiveContains("Scan")
+                    || item.toolTip?.localizedCaseInsensitiveContains("Scan") == true {
                     return itemView
                 }
             }

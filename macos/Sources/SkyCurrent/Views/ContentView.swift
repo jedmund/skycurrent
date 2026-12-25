@@ -201,15 +201,16 @@ struct ContentView: View {
 
     @ToolbarContentBuilder
     private var inspectorToolbar: some ToolbarContent {
+        // Always present, so the sidebar button stays at the edge while the inspector closes
         ToolbarSpacer(.flexible)
 
         if store.isInspectorPresented {
             ToolbarItemGroup(placement: .primaryAction) {
                 inspectorToolbarButtons
             }
-        }
 
-        ToolbarSpacer(.fixed)
+            ToolbarSpacer(.fixed)
+        }
 
         // Always the right-most standalone button so users never move the mouse to toggle the sidebar
         ToolbarItem(placement: .primaryAction) {

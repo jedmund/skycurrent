@@ -4,7 +4,6 @@ import {
   TABLE_COLUMNS,
   type ColumnDef,
   type ColumnId,
-  type FilterMode,
   type LiveSample,
   type ScanProgress,
   type SortKey,
@@ -28,7 +27,7 @@ export interface AppState {
   defaultBrowserId: string;
   sortKey: SortKey;
   sortAsc: boolean;
-  filterMode: FilterMode;
+  hideSimilar: boolean;
   bottomPillMode: string; // 'auto' | 'system' | 'hosts' | 'browser:<id>' (session-only)
   inspectorOpen: boolean;
   scanning: boolean;
@@ -85,6 +84,22 @@ export function saveSortFavoritesFirst(val: boolean) {
   }
 }
 
+export function loadHideSimilar(): boolean {
+  try {
+    return localStorage.getItem('skycurrent.hideSimilar') === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function saveHideSimilar(val: boolean) {
+  try {
+    localStorage.setItem('skycurrent.hideSimilar', val ? 'true' : 'false');
+  } catch {
+    // ignore
+  }
+}
+
 export const state: AppState = {
   env: null,
   baseline: null,
@@ -103,7 +118,7 @@ export const state: AppState = {
   defaultBrowserId: '',
   sortKey: 'originTtfbMs',
   sortAsc: true,
-  filterMode: 'all',
+  hideSimilar: loadHideSimilar(),
   bottomPillMode: 'auto',
   inspectorOpen: false,
   scanning: false,
@@ -146,7 +161,7 @@ export function getVisibleResults(): main.ProbeResult[] {
     sortAsc: state.sortAsc,
     sortFavoritesFirst: state.sortFavoritesFirst,
     baselineMs: state.baseline?.ttfbMs ?? 0,
-    filterMode: state.filterMode,
+    hideSimilar: state.hideSimilar,
     pinnedIP: state.env?.pinnedIp ?? '',
     favoriteIPs: new Set(state.favoriteIPs),
     activeBrowserIPs: new Set(state.activeRoutes.map((r) => r.ip)),

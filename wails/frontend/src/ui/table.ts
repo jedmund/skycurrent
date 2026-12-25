@@ -17,6 +17,7 @@ import {
   isColumnVisible,
   isFavoriteIP,
   saveHiddenColumns,
+  saveHideSimilar,
   saveSortFavoritesFirst,
   state,
 } from '../lib/state';
@@ -81,6 +82,15 @@ function openColumnsContextMenu(x: number, y: number, actions: TableActions) {
         saveSortFavoritesFirst(state.sortFavoritesFirst);
         renderTable(actions);
         actions.onSettingsSync();
+      },
+    },
+    {
+      label: 'Hide Similar Nodes',
+      checked: state.hideSimilar,
+      onSelect: () => {
+        state.hideSimilar = !state.hideSimilar;
+        saveHideSimilar(state.hideSimilar);
+        renderTable(actions);
       },
     },
     {

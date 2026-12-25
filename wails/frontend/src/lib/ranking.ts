@@ -1,4 +1,4 @@
-import type { FilterMode, ProbeResultLike, SortKey } from './types.ts';
+import type { ProbeResultLike, SortKey } from './types.ts';
 
 export function escapeHtml(str: string): string {
   return str
@@ -111,7 +111,7 @@ export function sortResults<T extends ProbeResultLike>(list: readonly T[], opts:
 }
 
 export interface FilterOptions extends SortOptions {
-  filterMode: FilterMode;
+  hideSimilar: boolean;
   pinnedIP: string;
   activeBrowserIPs: ReadonlySet<string>;
 }
@@ -121,21 +121,22 @@ export function filterVisibleResults<T extends ProbeResultLike>(
   opts: FilterOptions
 ): T[] {
   const sorted = sortResults(list, opts);
-  if (opts.filterMode === 'all') return sorted;
+  if (!opts.hideSimilar) return sorted;
 
-  const seen = new Set<string>();
-  const kept: T[] = [];
-  for (const r of sorted) {
+  // Keep the fastest node per /24 whatever the sort order, plus any the user is using or tracking.
+  const rank = (r: T) => (r.error ? Infinity : r.originTtfbMs);
+  const fastest = new Map<string, T>();
+  for (const r of list) {
     const key = subnetPrefix(r.ip);
-    if (
-      !seen.has(key) ||
+    const kept = fastest.get(key);
+    if (!kept || rank(r) < rank(kept)) fastest.set(key, r);
+  }
+  return sorted.filter(
+    (r) =>
+      fastest.get(subnetPrefix(r.ip)) === r ||
+      r.isCurrent ||
       r.ip === opts.pinnedIP ||
       opts.favoriteIPs.has(r.ip) ||
       opts.activeBrowserIPs.has(r.ip)
-    ) {
-      seen.add(key);
-      kept.push(r);
-    }
-  }
-  return kept;
+  );
 }

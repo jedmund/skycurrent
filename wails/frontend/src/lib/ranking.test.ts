@@ -77,7 +77,7 @@ test('filterVisibleResults dedupes /24 while preserving pinned, favorite, and ac
     sortAsc: true,
     sortFavoritesFirst: false,
     baselineMs: 105,
-    filterMode: 'clusters',
+    hideSimilar: true,
     pinnedIP: '23.10.2.1',
     favoriteIPs: new Set(['23.10.1.2']),
     activeBrowserIPs: new Set(['23.10.1.4']),
@@ -86,6 +86,31 @@ test('filterVisibleResults dedupes /24 while preserving pinned, favorite, and ac
   assert.deepEqual(
     visible.map((r) => r.ip),
     ['23.10.1.1', '23.10.2.1', '23.10.1.2', '23.10.1.4']
+  );
+});
+
+test('hiding similar nodes keeps the fastest per /24 when sorted slowest first', () => {
+  const rows = [
+    row({ ip: '23.10.1.1', originTtfbMs: 0, error: 'timeout' }),
+    row({ ip: '23.10.1.2', originTtfbMs: 115 }),
+    row({ ip: '23.10.1.3', originTtfbMs: 160 }),
+    row({ ip: '23.10.1.4', originTtfbMs: 170, isCurrent: true }),
+  ];
+
+  const visible = filterVisibleResults(rows, {
+    sortKey: 'originTtfbMs',
+    sortAsc: false,
+    sortFavoritesFirst: false,
+    baselineMs: 105,
+    hideSimilar: true,
+    pinnedIP: '',
+    favoriteIPs: new Set(),
+    activeBrowserIPs: new Set(),
+  });
+
+  assert.deepEqual(
+    visible.map((r) => r.ip),
+    ['23.10.1.4', '23.10.1.2']
   );
 });
 

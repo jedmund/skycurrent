@@ -336,7 +336,7 @@ html[data-mica="true"] #app {
 /* Windows 11 Command Bar */
 .command-bar {
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: 1fr auto;
   align-items: center;
   gap: 12px;
   height: 48px;
@@ -349,12 +349,6 @@ html[data-mica="true"] #app {
   align-items: center;
   gap: 8px;
   min-width: 0;
-}
-
-.cmd-center {
-  display: flex;
-  align-items: center;
-  justify-content: center;
 }
 
 .cmd-right {
@@ -387,46 +381,6 @@ html[data-mica="true"] #app {
 }
 
 /* Fluent 2 Segmented Control */
-.fluent-segmented {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px;
-  gap: 2px;
-  border-radius: 6px;
-  background: var(--card-bg-secondary);
-  border: 1px solid var(--stroke-card);
-}
-
-.fluent-seg-btn {
-  appearance: none;
-  position: relative;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--text-secondary);
-  font-family: var(--font-ui);
-  font-size: 12px;
-  font-weight: 500;
-  height: 26px;
-  padding: 0 12px;
-  border-radius: var(--radius-control);
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background-color 110ms ease, color 110ms ease, border-color 110ms ease;
-}
-
-.fluent-seg-btn:hover:not(.active) {
-  background: var(--subtle-hover);
-  color: var(--text-primary);
-}
-
-.fluent-seg-btn.active {
-  background: var(--control-bg);
-  color: var(--text-primary);
-  border-color: var(--stroke-control);
-  border-bottom-color: var(--stroke-control-bottom);
-  font-weight: 600;
-}
-
 /* Fluent CommandBar Buttons */
 .cmd-btn {
   appearance: none;
@@ -489,8 +443,7 @@ html[data-mica="true"] #app {
 }
 
 .cmd-btn:focus-visible,
-.fluent-btn:focus-visible,
-.fluent-seg-btn:focus-visible {
+.fluent-btn:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }

@@ -302,7 +302,7 @@ export function renderInspector(actions: InspectorActions) {
           class="cmd-btn icon-only ${isLive ? 'toggled-good' : ''}"
           id="live-toggle-btn"
           type="button"
-          title="${isLive ? 'Stop live monitor (Ctrl+L)' : 'Stream warm pings every 1.5s (Ctrl+L)'}"
+          title="${isLive ? 'Stop live monitoring' : 'Enable live monitoring'}"
         >
           ${ICONS.pulse}
         </button>
@@ -311,7 +311,7 @@ export function renderInspector(actions: InspectorActions) {
           id="retest-btn"
           type="button"
           ${isRetesting || state.scanning ? 'disabled' : ''}
-          title="Retest this node with 5 warm probes"
+          title="Re-test node"
         >
           ${isRetesting ? '<span class="spinner"></span>' : ICONS.refresh}
         </button>

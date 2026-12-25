@@ -34,7 +34,7 @@ extension ContentView {
                 store.selectedIP = ip
                 store.retestSelected()
             } label: {
-                Label("Retest 5×", systemImage: "arrow.clockwise")
+                Label("Re-test Node", systemImage: "arrow.clockwise")
             }
             .disabled(store.isScanning || store.retestingIP != nil)
 
@@ -59,38 +59,6 @@ extension ContentView {
             }
             .disabled(store.isPinBusy)
         }
-    }
-
-    func buildAutoRefreshContextMenu() -> NSMenu {
-        let menu = NSMenu()
-        menu.autoenablesItems = false
-
-        let scanNow = NSMenuItem(
-            title: store.isScanning ? "Scanning…" : "Scan Now",
-            action: #selector(AutoRefreshMenuTarget.scanNow(_:)),
-            keyEquivalent: ""
-        )
-        scanNow.target = AutoRefreshMenuTarget.shared
-        scanNow.representedObject = store
-        scanNow.isEnabled = !store.isScanning
-        menu.addItem(scanNow)
-
-        menu.addItem(.separator())
-        menu.addItem(NSMenuItem.sectionHeader(title: "Auto-Refresh Nodes"))
-
-        for interval in AutoRefreshInterval.allCases {
-            let item = NSMenuItem(
-                title: interval.title,
-                action: #selector(AutoRefreshMenuTarget.selectInterval(_:)),
-                keyEquivalent: ""
-            )
-            item.target = AutoRefreshMenuTarget.shared
-            item.tag = interval.rawValue
-            item.representedObject = store
-            item.state = (store.autoRefreshInterval == interval) ? .on : .off
-            menu.addItem(item)
-        }
-        return menu
     }
 
     func buildColumnsContextMenu() -> NSMenu {
@@ -121,22 +89,6 @@ extension ContentView {
         }
 
         return menu
-    }
-}
-
-@MainActor
-private final class AutoRefreshMenuTarget: NSObject {
-    static let shared = AutoRefreshMenuTarget()
-
-    @objc func scanNow(_ sender: NSMenuItem) {
-        guard let store = sender.representedObject as? SkyCurrentStore, !store.isScanning else { return }
-        store.startScan()
-    }
-
-    @objc func selectInterval(_ sender: NSMenuItem) {
-        guard let store = sender.representedObject as? SkyCurrentStore,
-              let interval = AutoRefreshInterval(rawValue: sender.tag) else { return }
-        store.setAutoRefreshInterval(interval)
     }
 }
 

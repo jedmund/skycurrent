@@ -26,7 +26,6 @@ import { AUTO_REFRESH_OPTIONS, TABLE_COLUMNS, type SortKey } from '../lib/types'
 export interface TableActions {
   onSelectRow: (ip: string, openInspector?: boolean) => void;
   onToggleFavorite: (ip: string) => void;
-  onTriggerScan: () => void;
   onSetAutoRefresh: (seconds: number) => void;
   onLaunchBrowser: (browserId: string, ip: string) => void;
   onRetest: (row: main.ProbeResult) => void;
@@ -38,13 +37,7 @@ export interface TableActions {
 
 export function openAutoRefreshContextMenu(x: number, y: number, actions: TableActions) {
   const items: ContextMenuItem[] = [
-    {
-      label: state.scanning ? 'Scanning…' : 'Scan Now',
-      disabled: state.scanning,
-      onSelect: () => actions.onTriggerScan(),
-    },
-    { type: 'separator' },
-    { type: 'header', label: 'Auto-Refresh Nodes' },
+    { type: 'header', label: 'Auto-Refresh' },
     ...AUTO_REFRESH_OPTIONS.map((opt) => ({
       label: opt.label,
       checked: state.autoRefreshSeconds === opt.seconds,
@@ -145,7 +138,7 @@ function openRowContextMenu(x: number, y: number, ip: string, actions: TableActi
 
   items.push(
     {
-      label: 'Retest 5×',
+      label: 'Re-test Node',
       disabled: state.scanning || Boolean(state.retestingIP),
       onSelect: () => {
         actions.onSelectRow(ip);

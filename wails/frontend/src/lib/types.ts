@@ -63,14 +63,14 @@ export const TABLE_COLUMNS: ColumnDef[] = [
   { id: 'vsTokyo', label: 'vs Tokyo', headerText: 'vs Tokyo', sortKey: 'delta', align: 'right', width: '13%' },
 ];
 
-export const AUTO_REFRESH_OPTIONS: { seconds: number; label: string; short: string | null }[] = [
-  { seconds: 0, label: 'Off', short: null },
-  { seconds: 60, label: 'Every 1 minute', short: '1m' },
-  { seconds: 120, label: 'Every 2 minutes', short: '2m' },
-  { seconds: 300, label: 'Every 5 minutes', short: '5m' },
-  { seconds: 600, label: 'Every 10 minutes', short: '10m' },
-  { seconds: 900, label: 'Every 15 minutes', short: '15m' },
-  { seconds: 1800, label: 'Every 30 minutes', short: '30m' },
+export const AUTO_REFRESH_OPTIONS: { seconds: number; label: string }[] = [
+  { seconds: 0, label: 'Off' },
+  { seconds: 60, label: 'Every 1 minute' },
+  { seconds: 120, label: 'Every 2 minutes' },
+  { seconds: 300, label: 'Every 5 minutes' },
+  { seconds: 600, label: 'Every 10 minutes' },
+  { seconds: 900, label: 'Every 15 minutes' },
+  { seconds: 1800, label: 'Every 30 minutes' },
 ];
 
 export const RESOLVER_IPS: Record<string, { addr: string; dohFriendly?: boolean }> = {

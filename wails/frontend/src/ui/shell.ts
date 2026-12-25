@@ -27,17 +27,22 @@ export function mountShell(actions: ShellActions) {
           <div class="baseline-caption" id="baseline-caption">game.granbluefantasy.jp</div>
         </div>
         <div class="cmd-right">
-          <button class="cmd-btn icon-only" id="custom-ip-btn" type="button" title="Test custom Akamai edge IP (Ctrl+Shift+I)">
+          <button class="cmd-btn icon-only" id="custom-ip-btn" type="button" title="Add a custom node IP">
             ${ICONS.plus}
           </button>
-          <button class="cmd-btn standard" id="scan-btn" type="button" title="Scan Akamai nodes (Ctrl+R)">
-            ${ICONS.refresh}<span>Scan</span>
-          </button>
-          <button class="cmd-btn icon-only" id="settings-btn" type="button" title="Settings (Ctrl+,)">
+          <div class="cmd-split" id="scan-split">
+            <button class="cmd-btn standard" id="scan-btn" type="button" title="Re-scan nodes">
+              ${ICONS.refresh}<span>Scan</span>
+            </button>
+            <button class="cmd-btn standard" id="scan-drop-btn" type="button" title="Auto-refresh" aria-haspopup="menu">
+              ${ICONS.chevronDown}
+            </button>
+          </div>
+          <button class="cmd-btn icon-only" id="settings-btn" type="button" title="Settings">
             ${ICONS.settings}
           </button>
           <span class="cmd-divider" aria-hidden="true"></span>
-          <button class="cmd-btn icon-only" id="toggle-inspector-btn" type="button" title="Show Inspector (Ctrl+I)">
+          <button class="cmd-btn icon-only" id="toggle-inspector-btn" type="button" title="Show Inspector">
             ${ICONS.panelRight}
           </button>
         </div>
@@ -102,7 +107,12 @@ export function mountShell(actions: ShellActions) {
   `;
 
   document.getElementById('scan-btn')?.addEventListener('click', () => actions.onTriggerScan());
-  document.getElementById('scan-btn')?.addEventListener('contextmenu', (e) => {
+  document.getElementById('scan-drop-btn')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const box = document.getElementById('scan-split')?.getBoundingClientRect();
+    if (box) actions.onScanContextMenu(box.left, box.bottom + 4);
+  });
+  document.getElementById('scan-split')?.addEventListener('contextmenu', (e) => {
     e.preventDefault();
     e.stopPropagation();
     actions.onScanContextMenu(e.clientX, e.clientY);

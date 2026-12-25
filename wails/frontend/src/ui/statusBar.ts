@@ -8,7 +8,6 @@ import {
   getResolvedBottomPillMode,
   state,
 } from '../lib/state';
-import { AUTO_REFRESH_OPTIONS } from '../lib/types';
 
 export interface StatusStripActions {
   onSelectRow: (ip: string, openInspector?: boolean) => void;
@@ -33,10 +32,6 @@ export function renderCommandBar() {
   const scanBtn = document.getElementById('scan-btn') as HTMLButtonElement | null;
   if (scanBtn) {
     scanBtn.disabled = state.scanning;
-    const autoOpt = AUTO_REFRESH_OPTIONS.find((o) => o.seconds === state.autoRefreshSeconds);
-    scanBtn.title = autoOpt?.short
-      ? `Scan Akamai nodes (Ctrl+R) · Auto-refresh every ${autoOpt.short} · Right-click to change`
-      : 'Scan Akamai nodes (Ctrl+R) · Right-click for auto-refresh';
     scanBtn.innerHTML = state.scanning
       ? `<span class="spinner"></span><span>Scanning</span>`
       : `${ICONS.refresh}<span>Scan</span>`;
@@ -45,7 +40,7 @@ export function renderCommandBar() {
   const inspBtn = document.getElementById('toggle-inspector-btn');
   if (inspBtn) {
     inspBtn.classList.toggle('toggled', state.inspectorOpen);
-    inspBtn.title = state.inspectorOpen ? 'Hide Inspector (Ctrl+I)' : 'Show Inspector (Ctrl+I)';
+    inspBtn.title = state.inspectorOpen ? 'Hide Inspector' : 'Show Inspector';
   }
 }
 

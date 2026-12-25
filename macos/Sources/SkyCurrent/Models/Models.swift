@@ -72,18 +72,6 @@ enum AutoRefreshInterval: Int, CaseIterable, Identifiable {
         }
     }
 
-    var shortLabel: String? {
-        switch self {
-        case .off: return nil
-        case .oneMinute: return "1m"
-        case .twoMinutes: return "2m"
-        case .fiveMinutes: return "5m"
-        case .tenMinutes: return "10m"
-        case .fifteenMinutes: return "15m"
-        case .thirtyMinutes: return "30m"
-        }
-    }
-
     static func loadSaved() -> AutoRefreshInterval {
         let saved = UserDefaults.standard.integer(forKey: userDefaultsKey)
         return AutoRefreshInterval(rawValue: saved) ?? .off

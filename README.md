@@ -1,6 +1,6 @@
 # SkyCurrent
 
-SkyCurrent is a tool for finding Akamai edge nodes for Granblue Fantasy. In theory, this will help you always connect to the node that will give you the fastest connection to the game server.
+SkyCurrent is a tool for finding Akamai edge nodes for Granblue Fantasy. In theory, this helps you always connect to the node with the fastest connection to game servers.
 
 ![SkyCurrent showing a list of edge nodes, with the Inspector pane open](docs/images/skycurrent.png)
 

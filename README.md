@@ -40,7 +40,7 @@ Visit the [Releases page](https://github.com/jedmund/skycurrent/releases) for th
 
 **Is there any risk to my account for using this tool?**
 
-No, there should be no risk. This tool doesn't touch Granblue Fantasy in any way, and just uses public information to let you connect to faster servers.
+No, there should be no risk. SkyCurrent sends small test requests to Granblue Fantasy to measure server response times, but these requests don't include your account or game data.
 
 **There's a banner in my browser after I route my browser via SkyCurrent. How do I turn it off?**
 

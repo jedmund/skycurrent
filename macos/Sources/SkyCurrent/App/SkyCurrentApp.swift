@@ -43,7 +43,6 @@ struct SkyCurrentApp: App {
     var body: some Scene {
         Window("SkyCurrent", id: "main") {
             ContentView(store: store)
-                .frame(minWidth: 820, minHeight: 520)
         }
         .defaultSize(width: 1060, height: 640)
         .commands {

@@ -49,6 +49,26 @@ enum RouteHealthEvaluator {
         let ip: String
     }
 
+    static let slowerThresholdMs = 35.0
+
+    static func isSlower(_ fresh: ProbeResult, than previous: ProbeResult?) -> Bool {
+        guard let previous, previous.error == nil, previous.originTtfbMs > 0, fresh.error == nil else { return false }
+        return fresh.originTtfbMs - previous.originTtfbMs >= slowerThresholdMs
+    }
+
+    /// Tests a node, and tests it again if it looks slower, so one slow moment doesn't raise a warning.
+    @MainActor
+    static func confirmedTest(
+        against previous: ProbeResult?,
+        retryAfter: Duration = .seconds(5),
+        test: () async -> ProbeResult
+    ) async -> ProbeResult {
+        let first = await test()
+        guard isSlower(first, than: previous) else { return first }
+        try? await Task.sleep(for: retryAfter)
+        return await test()
+    }
+
     static func evaluate(
         results: [ProbeResult],
         pinnedIP: String?,

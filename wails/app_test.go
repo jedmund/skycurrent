@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"reflect"
 	"strings"
@@ -52,6 +53,28 @@ func TestKeepCandidate(t *testing.T) {
 	got := keepCandidate(found, keep, "23.1.1.2")
 	if len(got) != 2 || got[1].IP != "23.1.1.2" || !got[1].IsPinned || got[1].Sources[0] != "Level3" {
 		t.Fatalf("selected node not kept: got %v", got)
+	}
+}
+
+func TestSlowerWarningNeedsConfirmation(t *testing.T) {
+	previous := &ProbeResult{IP: "23.1.1.1", OriginTTFBMs: 115}
+	for _, tc := range []struct {
+		name  string
+		times []float64
+		warns bool
+	}{
+		{"normal, tested once", []float64{120}, false},
+		{"one slow moment", []float64{160, 122}, false},
+		{"still slow", []float64{160, 158}, true},
+	} {
+		calls := 0
+		res := confirmedTest(context.Background(), previous, 0, func() ProbeResult {
+			calls++
+			return ProbeResult{IP: "23.1.1.1", OriginTTFBMs: tc.times[calls-1]}
+		})
+		if calls != len(tc.times) || isSlower(res, previous) != tc.warns {
+			t.Fatalf("%s: %d tests, result %.0f ms, warns %v", tc.name, calls, res.OriginTTFBMs, isSlower(res, previous))
+		}
 	}
 }
 

@@ -64,7 +64,7 @@ extension ContentView {
         menu.autoenablesItems = false
 
         let columns: [(id: String, title: String, alwaysVisible: Bool)] = [
-            ("ip", "Akamai Edge", true),
+            ("ip", "Node", true),
             ("location", "Location", false),
             ("resolver", "Resolver", false),
             ("edge", "Edge", false),

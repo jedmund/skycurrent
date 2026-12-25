@@ -81,7 +81,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
 
         if nodes.isEmpty {
             let emptyItem = NSMenuItem(
-                title: store.isScanning ? "Benchmarking Akamai nodes…" : "No nodes scanned yet",
+                title: store.isScanning ? "Testing nodes…" : "No nodes scanned yet",
                 action: nil,
                 keyEquivalent: ""
             )
@@ -277,7 +277,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         if store.customIPs.contains(node.ip) {
             sub.addItem(.separator())
             let removeCustom = NSMenuItem(
-                title: "Remove Custom IP",
+                title: "Remove Custom Node",
                 action: #selector(handleRemoveCustomIPAction(_:)),
                 keyEquivalent: ""
             )

@@ -426,7 +426,7 @@ async function handleRemoveCustomIP(ip: string) {
         }
       }
     }
-    setStatus(`Removed custom IP ${ip}`, 'neutral', 3500);
+    setStatus(`Removed custom node ${ip}`, 'neutral', 3500);
     renderAll();
   } catch (err) {
     setStatus(`Could not remove ${ip}: ${String(err)}`, 'bad', 4000);

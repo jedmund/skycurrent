@@ -124,7 +124,7 @@ extension SkyCurrentStore {
 
         baseline = baseRes
         scanTotal = candidates.count
-        scanPhaseMessage = "Benchmarking \(candidates.count) Akamai edge IPs…"
+        scanPhaseMessage = "Testing \(candidates.count) nodes…"
         setStatus(scanPhaseMessage)
         fetchLocationsInBackground(for: candidates.map(\.ip))
 
@@ -270,7 +270,7 @@ extension SkyCurrentStore {
                 }
             }
         }
-        setStatus("Removed custom IP \(ip)", autoResetSeconds: 3.5)
+        setStatus("Removed custom node \(ip)", autoResetSeconds: 3.5)
     }
 
     // MARK: - Geolocation Cache

@@ -11,9 +11,9 @@ struct InspectorView: View {
                 inspectorContent(for: sel)
             } else {
                 ContentUnavailableView(
-                    "No Akamai Edge Selected",
+                    "No Node Selected",
                     systemImage: "network",
-                    description: Text("Select an edge IP to inspect its two-hop route to AWS Tokyo or launch your browser.")
+                    description: Text("Select a node to see its route to AWS Tokyo or launch your browser.")
                 )
             }
         }
@@ -291,9 +291,9 @@ struct InspectorView: View {
         let title = browser.map { isRoutedHere ? "Routed here" : "Launch in \($0.name)" } ?? "No supported browser"
         let tooltip = browser.map {
             isRoutedHere
-                ? "\($0.name) is already routed to this edge IP"
-                : "Launches your default \($0.name) profile routed to this edge IP"
-        } ?? "Install a Chromium browser, or pin this IP to /etc/hosts from the menu"
+                ? "\($0.name) is already routed to this node"
+                : "Launches your default \($0.name) profile routed to this node"
+        } ?? "Install a Chromium browser, or pin this node to /etc/hosts from the menu"
 
         return Button {
             store.requestLaunchDefaultBrowser()

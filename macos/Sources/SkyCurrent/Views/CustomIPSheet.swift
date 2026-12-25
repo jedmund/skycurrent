@@ -5,10 +5,10 @@ struct CustomIPSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Test Custom Akamai Edge IP")
+            Text("Add Custom Node")
                 .font(.headline)
 
-            Text("Enter an IPv4 Akamai edge address to benchmark its warm RTT to AWS Japan.")
+            Text("Enter a node's IPv4 address to test its connection to AWS Tokyo.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
 
@@ -38,7 +38,7 @@ struct CustomIPSheet: View {
                     if store.isProbingCustomIP {
                         ProgressView().controlSize(.small)
                     } else {
-                        Text("Probe IP")
+                        Text("Add")
                     }
                 }
                 .buttonStyle(.glassProminent)

@@ -160,7 +160,7 @@ func (a *App) RunScan(keepIP string) (ScanSummary, error) {
 		Phase:     "probe",
 		Completed: 0,
 		Total:     total,
-		Message:   fmt.Sprintf("Benchmarking %d Akamai edge IPs...", total),
+		Message:   fmt.Sprintf("Testing %d nodes...", total),
 	})
 
 	results := make([]ProbeResult, 0, total)

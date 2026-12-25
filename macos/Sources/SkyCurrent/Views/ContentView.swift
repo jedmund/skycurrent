@@ -21,7 +21,7 @@ struct ContentView: View {
             }
             .width(24)
 
-            TableColumn("Akamai Edge", value: \.ip) { row in
+            TableColumn("Node", value: \.ip) { row in
                 EdgeAddressCell(
                     row: row,
                     isSlow: store.isSlow(row),
@@ -98,9 +98,9 @@ struct ContentView: View {
                     }
                 } else {
                     ContentUnavailableView(
-                        "No Akamai Nodes Scanned",
+                        "No Nodes Scanned",
                         systemImage: "waveform.path.ecg",
-                        description: Text("Click Scan to compare Akamai edge routes to AWS Japan.")
+                        description: Text("Click Scan to compare nodes by their connection to AWS Tokyo.")
                     )
                 }
             }
@@ -142,7 +142,7 @@ struct ContentView: View {
             let name = store.pendingRestartBrowser?.name ?? "This browser"
             let targetIP = store.pendingRestartIP ?? ""
             Text(
-                "\(name) is currently running. Chromium browsers only apply custom Akamai routing " +
+                "\(name) is currently running. Chromium browsers only apply custom node routing " +
                 "when launched fresh.\n\nQuit and relaunch with your default profile routed to \(targetIP)?"
             )
         }
@@ -171,7 +171,7 @@ struct ContentView: View {
                 store.customIPError = nil
                 store.showCustomIPSheet = true
             } label: {
-                Label("Test IP", systemImage: "plus")
+                Label("Add Node", systemImage: "plus")
             }
             .help("Add a custom node IP")
         }

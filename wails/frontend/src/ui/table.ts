@@ -256,8 +256,8 @@ export function renderTable(actions: TableActions) {
       tbody.innerHTML = `
         <tr>
           <td colspan="${cols.length}" style="text-align:center; padding:56px 24px; height:auto; border-bottom:none;">
-            <div style="font-weight:600; color:var(--text-primary); margin-bottom:4px;">No Akamai nodes scanned yet</div>
-            <div class="muted">Click Scan to compare Akamai edge routes to AWS Japan.</div>
+            <div style="font-weight:600; color:var(--text-primary); margin-bottom:4px;">No nodes scanned yet</div>
+            <div class="muted">Click Scan to compare nodes by their connection to AWS Tokyo.</div>
           </td>
         </tr>
       `;
@@ -303,7 +303,7 @@ export function renderTable(actions: TableActions) {
               return `
                 <td>
                   <div class="ip-cell">
-                    ${isFav && !favColVisible ? `<span class="inline-fav-star" title="Favorite edge node">${ICONS.starFilled}</span>` : ''}
+                    ${isFav && !favColVisible ? `<span class="inline-fav-star" title="Favorite node">${ICONS.starFilled}</span>` : ''}
                     <span class="ip-mono">${escapeHtml(r.ip)}</span>
                     ${browserIconsHtml}
                     ${badgeHtml}

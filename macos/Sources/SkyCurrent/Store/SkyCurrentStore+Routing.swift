@@ -136,7 +136,7 @@ extension SkyCurrentStore {
             alert.alertStyle = .informational
             alert.messageText = "Restart \(browser.name)?"
             alert.informativeText =
-                "\(browser.name) is currently running. Chromium browsers only apply custom Akamai routing " +
+                "\(browser.name) is currently running. Chromium browsers only apply custom node routing " +
                 "when launched fresh.\n\nQuit and relaunch with your default profile routed to \(ip)?"
             alert.addButton(withTitle: "Restart \(browser.name)")
             alert.addButton(withTitle: "Cancel")

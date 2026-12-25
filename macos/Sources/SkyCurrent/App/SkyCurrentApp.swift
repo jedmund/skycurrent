@@ -75,7 +75,7 @@ struct SkyCurrentApp: App {
 
                 Divider()
 
-                Button("Test Custom IP…") {
+                Button("Add Custom Node…") {
                     store.customIPError = nil
                     store.showCustomIPSheet = true
                 }

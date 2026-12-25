@@ -397,7 +397,7 @@ func (a *App) LaunchBrowser(browserID string, ip string) (string, error) {
 		choice, err := wailsRuntime.MessageDialog(a.ctx, wailsRuntime.MessageDialogOptions{
 			Type:          wailsRuntime.QuestionDialog,
 			Title:         fmt.Sprintf("Restart %s?", selected.Name),
-			Message:       fmt.Sprintf("%s is currently running. Chromium browsers only apply custom Akamai node routing when launched fresh.\n\nQuit and relaunch %s with your default profile routed to %s?", selected.Name, selected.Name, cleanIP),
+			Message:       fmt.Sprintf("%s is currently running. Chromium browsers only apply custom node routing when launched fresh.\n\nQuit and relaunch %s with your default profile routed to %s?", selected.Name, selected.Name, cleanIP),
 			Buttons:       []string{restartLabel, "Cancel"},
 			DefaultButton: restartLabel,
 			CancelButton:  "Cancel",

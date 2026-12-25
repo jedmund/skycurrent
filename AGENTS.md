@@ -41,6 +41,7 @@ If Go exported methods or structs changed, run `PATH="$HOME/go/bin:$PATH" wails 
 ## Commits and MRs
 
 GitLab (remote `origin`) is the source repo.
+GitHub (`jedmund/skycurrent`) is a push mirror of `main` and tags. Never push there; the next sync overwrites it.
 
 - Survey first (`git status`, `git diff`, `git log --oneline -5`).
 - Stage explicit paths with `git add -- <path> ...`. Never `git add -A`, `git add .`, or `git commit -a`.

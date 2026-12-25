@@ -180,7 +180,20 @@ struct ContentView: View {
                 Label("Test IP", systemImage: "plus")
             }
             .help("Add a custom node IP")
+        }
 
+        ToolbarSpacer(.fixed)
+
+        ToolbarItemGroup(placement: .primaryAction) {
+            Button {
+                store.startScan()
+            } label: {
+                Label("Scan Nodes", systemImage: "arrow.trianglehead.2.clockwise.rotate.90")
+            }
+            .disabled(store.isScanning)
+            .help("Re-scan nodes")
+
+            // A separate menu, because a menu with a primary action draws a bar before its chevron
             Menu {
                 Picker("Auto-Refresh", selection: autoRefreshInterval) {
                     ForEach(AutoRefreshInterval.allCases) { interval in
@@ -189,13 +202,10 @@ struct ContentView: View {
                 }
                 .pickerStyle(.inline)
             } label: {
-                Label("Scan Nodes", systemImage: "arrow.trianglehead.2.clockwise.rotate.90")
-            } primaryAction: {
-                store.startScan()
+                Label("Auto-Refresh", systemImage: "chevron.down")
             }
-            .menuIndicator(.visible)
-            .disabled(store.isScanning)
-            .help("Re-scan nodes")
+            .menuIndicator(.hidden)
+            .help("Auto-refresh")
         }
     }
 

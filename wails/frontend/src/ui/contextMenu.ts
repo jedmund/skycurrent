@@ -23,9 +23,7 @@ export function showContextMenu(x: number, y: number, items: ContextMenuItem[]) 
   const menu = document.getElementById('ctx-menu');
   if (!menu) return;
 
-  state.moreMenuOpen = false;
   state.launchMenuOpen = false;
-  document.getElementById('more-flyout')?.classList.remove('open');
   document.getElementById('launch-flyout')?.classList.remove('open');
 
   menu.innerHTML = items

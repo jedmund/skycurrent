@@ -140,10 +140,6 @@ export function mountShell(actions: ShellActions) {
   document.addEventListener('click', (e) => {
     const target = e.target as HTMLElement | null;
     if (!target?.closest('#ctx-menu')) closeContextMenu();
-    if (state.moreMenuOpen && !target?.closest('#more-menu-wrap')) {
-      state.moreMenuOpen = false;
-      document.getElementById('more-flyout')?.classList.remove('open');
-    }
     if (state.launchMenuOpen && !target?.closest('#split-launch-wrap')) {
       state.launchMenuOpen = false;
       document.getElementById('launch-flyout')?.classList.remove('open');
@@ -170,10 +166,8 @@ function bindKeyboardShortcuts(actions: ShellActions) {
         actions.onCloseSettings();
         return;
       }
-      if (state.moreMenuOpen || state.launchMenuOpen) {
-        state.moreMenuOpen = false;
+      if (state.launchMenuOpen) {
         state.launchMenuOpen = false;
-        document.getElementById('more-flyout')?.classList.remove('open');
         document.getElementById('launch-flyout')?.classList.remove('open');
         return;
       }

@@ -275,89 +275,46 @@ struct InspectorView: View {
 
     @ViewBuilder
     private var browserLaunchControl: some View {
-        if let browser = store.defaultBrowser, let ip = store.selectedIP {
-            let others = store.alternateBrowsers
-            let activeRoutes = store.sortedActiveRoutes
-            let isDefaultRoutedHere = store.activeBrowserRoutes[browser.id]?.ip == ip
+        if let ip = store.selectedIP {
             GlassEffectContainer(spacing: 8) {
                 HStack(spacing: 6) {
-                    Button {
-                        store.requestLaunchDefaultBrowser()
-                    } label: {
-                        HStack(spacing: 8) {
-                            Image(nsImage: browser.icon)
-                                .resizable()
-                                .interpolation(.high)
-                                .frame(width: 18, height: 18)
-                            Text(isDefaultRoutedHere ? "Routed here" : "Launch in \(browser.name)")
-                                .fontWeight(.semibold)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 3)
-                    }
-                    .buttonStyle(.glassProminent)
-                    .controlSize(.large)
-                    .disabled(isDefaultRoutedHere)
-                    .help(
-                        isDefaultRoutedHere
-                            ? "\(browser.name) is already routed to this edge IP"
-                            : "Launches your default \(browser.name) profile routed to this edge IP"
-                    )
-
-                    if !others.isEmpty || !activeRoutes.isEmpty {
-                        alternateBrowserMenu(others: others, activeRoutes: activeRoutes, ip: ip)
-                    }
+                    launchButton(ip: ip)
+                    InspectorLaunchMenu(store: store, ip: ip)
                 }
             }
         }
     }
 
-    private func alternateBrowserMenu(
-        others: [BrowserApp],
-        activeRoutes: [ActiveBrowserRoute],
-        ip: String
-    ) -> some View {
-        Menu {
-            ForEach(others) { other in
-                let otherRoutedHere = store.activeBrowserRoutes[other.id]?.ip == ip
-                Button {
-                    store.requestLaunchBrowser(other, ip: ip)
-                } label: {
-                    Label {
-                        Text(otherRoutedHere ? "\(other.name) (Routed here)" : "Open in \(other.name)")
-                    } icon: {
-                        Image(nsImage: other.menuIcon)
-                    }
-                }
-                .disabled(otherRoutedHere)
-            }
+    private func launchButton(ip: String) -> some View {
+        let browser = store.defaultBrowser
+        let isRoutedHere = browser.map { store.activeBrowserRoutes[$0.id]?.ip == ip } ?? false
+        let title = browser.map { isRoutedHere ? "Routed here" : "Launch in \($0.name)" } ?? "No supported browser"
+        let tooltip = browser.map {
+            isRoutedHere
+                ? "\($0.name) is already routed to this edge IP"
+                : "Launches your default \($0.name) profile routed to this edge IP"
+        } ?? "Install a Chromium browser, or pin this IP to /etc/hosts from the menu"
 
-            if !others.isEmpty && !activeRoutes.isEmpty {
-                Divider()
-            }
-
-            ForEach(activeRoutes) { route in
-                Button(role: .destructive) {
-                    store.requestClearBrowserOverride(route.browser)
-                } label: {
-                    Label {
-                        Text("Reset \(route.browser.name) Override")
-                    } icon: {
-                        Image(systemName: "arrow.uturn.backward")
-                    }
-                }
-            }
+        return Button {
+            store.requestLaunchDefaultBrowser()
         } label: {
-            Image(systemName: "chevron.down")
-                .font(.system(size: 12, weight: .semibold))
-                .frame(width: 34, height: 34)
-                .contentShape(Circle())
+            HStack(spacing: 8) {
+                if let browser {
+                    Image(nsImage: browser.icon)
+                        .resizable()
+                        .interpolation(.high)
+                        .frame(width: 18, height: 18)
+                }
+                Text(title)
+                    .fontWeight(.semibold)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 3)
         }
-        .menuStyle(.button)
-        .menuIndicator(.hidden)
-        .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .circle)
-        .help("Open in another browser")
+        .buttonStyle(.glassProminent)
+        .controlSize(.large)
+        .disabled(browser == nil || isRoutedHere)
+        .help(tooltip)
     }
 
     private var windAccentColor: Color {

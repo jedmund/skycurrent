@@ -173,88 +173,113 @@ export function renderInspector(actions: InspectorActions) {
   const otherBrowsers = defaultBrowser
     ? browsers.filter((b) => b.id !== defaultBrowser.id)
     : browsers;
-  const showLaunchMenu = otherBrowsers.length > 0 || state.activeRoutes.length > 0;
+  const hostsLabel = state.env?.platform === 'linux' ? '/etc/hosts' : isPinned ? 'Hosts' : 'Hosts File';
 
-  const launchFooterHtml = defaultBrowser
-    ? `
-      <div class="inspector-footer">
-        <div class="split-launch" id="split-launch-wrap">
+  const launchTitle = !defaultBrowser
+    ? 'Install a Chromium browser, or pin this IP to your hosts file from the menu'
+    : isDefaultRoutedHere
+      ? `${defaultBrowser.name} is already routed to ${sel.ip}`
+      : `Launch ${defaultBrowser.name} using your default profile routed to ${sel.ip}`;
+  const launchLabel = !defaultBrowser
+    ? 'No supported browser'
+    : isDefaultRoutedHere
+      ? 'Routed here'
+      : `Launch in ${defaultBrowser.name}`;
+
+  const launchFooterHtml = `
+    <div class="inspector-footer">
+      <div class="split-launch" id="split-launch-wrap">
+        <button
+          class="launch-main-btn"
+          id="launch-browser-btn"
+          type="button"
+          ${!defaultBrowser || isDefaultRoutedHere ? 'disabled' : ''}
+          title="${escapeHtml(launchTitle)}"
+        >
+          ${
+            defaultIconUrl
+              ? `<img class="browser-icon-16" src="${escapeHtml(defaultIconUrl)}" alt="" />`
+              : ICONS.launch
+          }
+          <span>${escapeHtml(launchLabel)}</span>
+        </button>
+        <button
+          class="launch-drop-btn"
+          id="launch-drop-btn"
+          type="button"
+          title="Other browsers, launch flag, and hosts pin"
+          aria-haspopup="menu"
+          aria-expanded="${state.launchMenuOpen ? 'true' : 'false'}"
+        >
+          ${ICONS.chevronDown}
+        </button>
+        <div class="fluent-flyout from-bottom-right ${state.launchMenuOpen ? 'open' : ''}" id="launch-flyout" role="menu">
+          ${otherBrowsers
+            .map((b) => {
+              const icon = getBrowserIconUrl(b);
+              const otherRoutedHere = state.activeRoutes.some(
+                (r) => r.browser?.id === b.id && r.ip === sel.ip
+              );
+              return `
+                <button
+                  class="flyout-item"
+                  data-launch-browser="${escapeHtml(b.id)}"
+                  type="button"
+                  role="menuitem"
+                  ${otherRoutedHere ? 'disabled' : ''}
+                >
+                  ${icon ? `<img class="browser-icon-16" src="${escapeHtml(icon)}" alt="" />` : ICONS.launch}
+                  <span>${otherRoutedHere ? `${escapeHtml(b.name)} (Routed here)` : `Open in ${escapeHtml(b.name)}`}</span>
+                </button>
+              `;
+            })
+            .join('')}
+          ${otherBrowsers.length > 0 ? '<div class="flyout-sep"></div>' : ''}
+          ${state.activeRoutes
+            .map(
+              (r) => `
+                <button class="flyout-item danger" data-reset-browser="${escapeHtml(r.browser.id)}" type="button" role="menuitem">
+                  ${ICONS.reset}
+                  <span>Reset ${escapeHtml(r.browser.name)} Override</span>
+                </button>
+              `
+            )
+            .join('')}
+          ${state.activeRoutes.length > 0 ? '<div class="flyout-sep"></div>' : ''}
+          <button class="flyout-item" id="copy-flag-btn" type="button" role="menuitem">
+            ${ICONS.copy}
+            <span>Copy Launch Flag</span>
+          </button>
           <button
-            class="launch-main-btn ${showLaunchMenu ? '' : 'solo'}"
-            id="launch-browser-btn"
+            class="flyout-item ${isPinned ? 'danger' : ''}"
+            id="pin-btn"
             type="button"
-            ${isDefaultRoutedHere ? 'disabled' : ''}
-            title="${
-              isDefaultRoutedHere
-                ? `${escapeHtml(defaultBrowser.name)} is already routed to ${escapeHtml(sel.ip)}`
-                : `Launch ${escapeHtml(defaultBrowser.name)} using your default profile routed to ${escapeHtml(sel.ip)}`
-            }"
+            role="menuitem"
+            ${state.pinBusy ? 'disabled' : ''}
           >
-            ${
-              defaultIconUrl
-                ? `<img class="browser-icon-16" src="${escapeHtml(defaultIconUrl)}" alt="" />`
-                : ICONS.launch
-            }
-            <span>${isDefaultRoutedHere ? 'Routed here' : `Launch in ${escapeHtml(defaultBrowser.name)}`}</span>
+            ${isPinned ? ICONS.x : ICONS.pin}
+            <span>${isPinned ? `Remove ${hostsLabel} Pin` : `Pin to ${hostsLabel}…`}</span>
           </button>
           ${
-            showLaunchMenu
+            isCustomIP
               ? `
-                <button
-                  class="launch-drop-btn"
-                  id="launch-drop-btn"
-                  type="button"
-                  title="Other browsers and overrides"
-                  aria-haspopup="menu"
-                  aria-expanded="${state.launchMenuOpen ? 'true' : 'false'}"
-                >
-                  ${ICONS.chevronDown}
+                <div class="flyout-sep"></div>
+                <button class="flyout-item danger" id="remove-custom-btn" type="button" role="menuitem">
+                  ${ICONS.trash}
+                  <span>Remove Custom IP</span>
                 </button>
-                <div class="fluent-flyout from-bottom-right ${state.launchMenuOpen ? 'open' : ''}" id="launch-flyout" role="menu">
-                  ${otherBrowsers
-                    .map((b) => {
-                      const icon = getBrowserIconUrl(b);
-                      const otherRoutedHere = state.activeRoutes.some(
-                        (r) => r.browser?.id === b.id && r.ip === sel.ip
-                      );
-                      return `
-                        <button
-                          class="flyout-item"
-                          data-launch-browser="${escapeHtml(b.id)}"
-                          type="button"
-                          role="menuitem"
-                          ${otherRoutedHere ? 'disabled' : ''}
-                        >
-                          ${icon ? `<img class="browser-icon-16" src="${escapeHtml(icon)}" alt="" />` : ICONS.launch}
-                          <span>${otherRoutedHere ? `${escapeHtml(b.name)} (Routed here)` : `Open in ${escapeHtml(b.name)}`}</span>
-                        </button>
-                      `;
-                    })
-                    .join('')}
-                  ${otherBrowsers.length > 0 && state.activeRoutes.length > 0 ? '<div class="flyout-sep"></div>' : ''}
-                  ${state.activeRoutes
-                    .map(
-                      (r) => `
-                        <button class="flyout-item danger" data-reset-browser="${escapeHtml(r.browser.id)}" type="button" role="menuitem">
-                          ${ICONS.reset}
-                          <span>Reset ${escapeHtml(r.browser.name)} Override</span>
-                        </button>
-                      `
-                    )
-                    .join('')}
-                  <div class="flyout-sep"></div>
-                  <button class="flyout-item" id="flyout-open-settings" type="button" role="menuitem">
-                    ${ICONS.settings}
-                    <span>Default Browser Settings…</span>
-                  </button>
-                </div>
               `
               : ''
           }
+          <div class="flyout-sep"></div>
+          <button class="flyout-item" id="flyout-open-settings" type="button" role="menuitem">
+            ${ICONS.settings}
+            <span>Default Browser Settings…</span>
+          </button>
         </div>
       </div>
-    `
-    : '';
+    </div>
+  `;
 
   const isFav = isFavoriteIP(sel.ip);
 
@@ -264,7 +289,7 @@ export function renderInspector(actions: InspectorActions) {
         <span class="inspector-ip">${escapeHtml(sel.ip)}</span>
         ${badge}
       </div>
-      <div class="inspector-tools" id="more-menu-wrap">
+      <div class="inspector-tools">
         <button
           class="cmd-btn icon-only fav-tool-btn ${isFav ? 'active' : ''}"
           id="inspector-fav-btn"
@@ -290,52 +315,6 @@ export function renderInspector(actions: InspectorActions) {
         >
           ${isRetesting ? '<span class="spinner"></span>' : ICONS.refresh}
         </button>
-        <button
-          class="cmd-btn icon-only"
-          id="more-menu-btn"
-          type="button"
-          title="More actions"
-          aria-haspopup="menu"
-          aria-expanded="${state.moreMenuOpen ? 'true' : 'false'}"
-        >
-          ${ICONS.more}
-        </button>
-        <div class="fluent-flyout from-top-right ${state.moreMenuOpen ? 'open' : ''}" id="more-flyout" role="menu">
-          <button class="flyout-item" id="copy-flag-btn" type="button" role="menuitem">
-            ${ICONS.copy}
-            <span>Copy Launch Flag</span>
-          </button>
-          <div class="flyout-sep"></div>
-          <button
-            class="flyout-item ${isPinned ? 'danger' : ''}"
-            id="pin-btn"
-            type="button"
-            role="menuitem"
-            ${state.pinBusy ? 'disabled' : ''}
-          >
-            ${isPinned ? ICONS.x : ICONS.pin}
-            <span>${
-              isPinned
-                ? state.env?.platform === 'linux'
-                  ? 'Remove /etc/hosts Pin'
-                  : 'Remove Hosts Pin'
-                : state.env?.platform === 'linux'
-                  ? 'Pin to /etc/hosts…'
-                  : 'Pin to Hosts File…'
-            }</span>
-          </button>
-          ${
-            isCustomIP
-              ? `
-                <div class="flyout-sep"></div>
-                <button class="flyout-item danger" id="remove-custom-btn" type="button" role="menuitem">
-                  ${ICONS.trash}
-                  <span>Remove Custom IP</span>
-                </button>
-              `
-              : ''
-          }
-        </div>
       </div>
     </div>
 
@@ -391,23 +370,15 @@ export function renderInspector(actions: InspectorActions) {
     actions.onRetest(sel);
   });
 
-  document.getElementById('more-menu-btn')?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    state.moreMenuOpen = !state.moreMenuOpen;
-    state.launchMenuOpen = false;
-    document.getElementById('more-flyout')?.classList.toggle('open', state.moreMenuOpen);
-    document.getElementById('launch-flyout')?.classList.remove('open');
-  });
-
   document.getElementById('copy-flag-btn')?.addEventListener('click', () => {
-    state.moreMenuOpen = false;
-    document.getElementById('more-flyout')?.classList.remove('open');
+    state.launchMenuOpen = false;
+    document.getElementById('launch-flyout')?.classList.remove('open');
     actions.onCopyFlag(sel.ip);
   });
 
   document.getElementById('pin-btn')?.addEventListener('click', () => {
-    state.moreMenuOpen = false;
-    document.getElementById('more-flyout')?.classList.remove('open');
+    state.launchMenuOpen = false;
+    document.getElementById('launch-flyout')?.classList.remove('open');
     if (isPinned) actions.onUnpin();
     else actions.onPin(sel.ip);
   });
@@ -417,8 +388,8 @@ export function renderInspector(actions: InspectorActions) {
   });
 
   document.getElementById('remove-custom-btn')?.addEventListener('click', () => {
-    state.moreMenuOpen = false;
-    document.getElementById('more-flyout')?.classList.remove('open');
+    state.launchMenuOpen = false;
+    document.getElementById('launch-flyout')?.classList.remove('open');
     actions.onRemoveCustomIP(sel.ip);
   });
 
@@ -440,9 +411,7 @@ export function renderInspector(actions: InspectorActions) {
   document.getElementById('launch-drop-btn')?.addEventListener('click', (e) => {
     e.stopPropagation();
     state.launchMenuOpen = !state.launchMenuOpen;
-    state.moreMenuOpen = false;
     document.getElementById('launch-flyout')?.classList.toggle('open', state.launchMenuOpen);
-    document.getElementById('more-flyout')?.classList.remove('open');
   });
 
   pane.querySelectorAll<HTMLButtonElement>('[data-launch-browser]').forEach((btn) => {

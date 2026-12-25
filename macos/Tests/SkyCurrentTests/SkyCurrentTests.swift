@@ -143,6 +143,21 @@ struct SkyCurrentTests {
         #expect(healthy == nil)
     }
 
+    @Test("A failed re-test keeps the last good result")
+    func mergeKeepsGoodResult() {
+        var results = [sampleResult(ip: "23.10.1.1", originMs: 115)]
+
+        results.merge(sampleResult(ip: "23.10.1.1", originMs: 0, error: "Timed out"))
+        #expect(results.map(\.originTtfbMs) == [115])
+
+        results.merge(sampleResult(ip: "23.10.1.1", originMs: 121))
+        results.merge(sampleResult(ip: "23.10.1.2", originMs: 0, error: "Timed out"))
+        #expect(results.map(\.originTtfbMs) == [121, 0])
+
+        results.merge(sampleResult(ip: "23.10.1.2", originMs: 130))
+        #expect(results.map(\.originTtfbMs) == [121, 130])
+    }
+
     @Test("Math helpers compute median and round to tenths")
     func mathHelpers() {
         #expect(ProbeEngine.medianValue([30, 10, 20]) == 20)

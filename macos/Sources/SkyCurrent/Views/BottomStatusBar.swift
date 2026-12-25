@@ -50,7 +50,7 @@ struct BottomStatusBar: View {
     }
 
     private func pillTintColor(for mode: BottomPillMode) -> Color? {
-        guard !store.statusIsError && !store.statusIsPositive else { return nil }
+        guard !store.statusIsError && !store.statusIsPositive && store.retestingIP == nil else { return nil }
         switch mode {
         case .browser(let id):
             guard let route = store.activeBrowserRoutes[id],
@@ -92,7 +92,9 @@ struct BottomStatusBar: View {
 
     @ViewBuilder
     private func pillContent(for mode: BottomPillMode) -> some View {
-        if store.statusIsError {
+        if let ip = store.retestingIP, !store.isScanning {
+            Text("Re-testing \(ip)…").foregroundStyle(.secondary)
+        } else if store.statusIsError {
             Text(store.statusText).foregroundStyle(.red)
         } else if store.statusIsPositive {
             Text(store.statusText).foregroundStyle(windAccentColor)

@@ -5,6 +5,8 @@ enum SkyCurrentConfig {
     static let targetHost = "game.granbluefantasy.jp"
     static let baselineHost = "dynamodb.ap-northeast-1.amazonaws.com"
     static let probePathPrefix = "/r?t="
+    /// Scans and re-tests take the same number of samples so their results compare fairly.
+    static let sampleCount = 5
     static let hostsMarkerStart = "# SkyCurrent start"
     static let hostsMarkerEnd = "# SkyCurrent end"
 }
@@ -181,7 +183,21 @@ struct ProbeResult: Identifiable, Sendable, Equatable {
     }
 
     var sortDeltaKey: Double {
-        error == nil && originTtfbMs > 0 ? deltaVsBaselineMs : 999_999
+        // Every row is shown against the same Tokyo time, so this is the same order as origin TTFB.
+        sortOriginKey
+    }
+}
+
+extension [ProbeResult] {
+    /// Adds or replaces a node's result. A failed test doesn't replace an earlier good one.
+    mutating func merge(_ result: ProbeResult) {
+        guard let idx = firstIndex(where: { $0.ip == result.ip }) else {
+            append(result)
+            return
+        }
+        if result.error == nil || self[idx].error != nil {
+            self[idx] = result
+        }
     }
 }
 

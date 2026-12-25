@@ -168,7 +168,7 @@ func (a *App) RunScan() (ScanSummary, error) {
 			}
 			defer func() { <-sem }()
 
-			r := probeEdgeIP(scanCtx, cand, baseline.TTFBMs, 3)
+			r := probeEdgeIP(scanCtx, cand, baseline.TTFBMs, SampleCount)
 
 			a.mu.Lock()
 			if loc, ok := a.locationCache[r.IP]; ok {
@@ -242,14 +242,6 @@ func (a *App) RetestIP(ip string, sources []string, isCurrent bool) (ProbeResult
 	baselineMs := a.baselineMs
 	a.mu.Unlock()
 
-	if baselineMs == 0 {
-		b := probeAWSBaseline(a.ctx)
-		baselineMs = b.TTFBMs
-		a.mu.Lock()
-		a.baselineMs = baselineMs
-		a.mu.Unlock()
-	}
-
 	cand := Candidate{
 		IP:        cleanIP,
 		Sources:   sources,
@@ -260,23 +252,31 @@ func (a *App) RetestIP(ip string, sources []string, isCurrent bool) (ProbeResult
 		cand.Sources = []string{"Custom"}
 	}
 
-	res := probeEdgeIP(a.ctx, cand, baselineMs, 5)
+	// Measure Tokyo again too, so "vs Tokyo" compares times taken together.
+	tokyo := make(chan BaselineResult, 1)
+	go func() { tokyo <- probeAWSBaseline(a.ctx) }()
+	res := probeEdgeIP(a.ctx, cand, baselineMs, SampleCount)
+	baseline := <-tokyo
+
 	a.mu.Lock()
 	if loc, ok := a.locationCache[res.IP]; ok {
 		res.Location = loc
 	}
-	replaced := false
-	for i := range a.lastResults {
-		if a.lastResults[i].IP == res.IP {
-			a.lastResults[i] = res
-			replaced = true
-			break
-		}
+	// A scan that started in the meantime has its own results.
+	if a.scanning {
+		a.mu.Unlock()
+		return res, nil
 	}
-	if !replaced {
-		a.lastResults = append(a.lastResults, res)
+	freshBaseline := baseline.Error == "" && baseline.TTFBMs > 0
+	if freshBaseline {
+		a.baselineMs = baseline.TTFBMs
 	}
+	a.lastResults = mergeResult(a.lastResults, res)
 	a.mu.Unlock()
+
+	if freshBaseline && a.ctx != nil {
+		wailsRuntime.EventsEmit(a.ctx, "scan:baseline", baseline)
+	}
 	a.evaluateScannedRouteHealth()
 	a.refreshTrayTooltip()
 	return res, nil

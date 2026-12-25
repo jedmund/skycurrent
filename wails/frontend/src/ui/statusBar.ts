@@ -73,7 +73,10 @@ export function renderStatusStrip(actions: StatusStripActions) {
   pill.classList.remove('warning', 'critical', 'clickable');
   pill.classList.toggle('clickable', canCycle);
 
-  if (state.statusTone === 'bad' && state.statusText) {
+  if (state.retestingIP && !state.scanning) {
+    verdictEl.textContent = `Re-testing ${state.retestingIP}…`;
+    pill.title = '';
+  } else if (state.statusTone === 'bad' && state.statusText) {
     verdictEl.innerHTML = `<span class="bad">${escapeHtml(state.statusText)}</span>`;
     pill.title = '';
   } else if (state.statusTone === 'good' && state.statusText) {

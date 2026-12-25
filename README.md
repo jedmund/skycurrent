@@ -1,32 +1,52 @@
 # SkyCurrent
 
-Desktop tool for finding faster Akamai edge nodes for Granblue Fantasy (`game.granbluefantasy.jp`).
+SkyCurrent is a tool for finding Akamai edge nodes for Granblue Fantasy. In theory, this will help you always connect to the node that will give you the fastest connection to the game server.
 
-Granblue's game domain sits behind Akamai in front of AWS Japan (`ap-northeast-1`). A normal `ping` only measures your hop to the nearest Akamai edge, not the trip from that edge back to Tokyo. Different DNS resolvers return different Akamai PoPs, and some have much better routing to AWS Japan than others.
+![SkyCurrent showing a list of edge nodes, with the Inspector pane open](docs/images/skycurrent.png)
 
-SkyCurrent queries your system DNS and a set of public resolvers to collect Akamai edge IPs, benchmarks each one over a warm TLS connection against an uncached origin path, and compares them against your direct latency to AWS Tokyo (`dynamodb.ap-northeast-1.amazonaws.com`).
+## Why is this needed?
 
-## Usage
+After the two-week timeskip (also known as the AWS migration), Granblue Fantasy's server infrastructure now sits behind what's called a **CDN (content delivery network)**. This CDN, Akamai, has many servers around the world, and pinging `game.granbluefantasy.jp` only connects you to the closest one. That server then facilitates your connection to the actual Granblue Fantasy servers in Japan.
 
-Pick any tested IP from the table and open the inspector (`⌃⌘I` on macOS, `Ctrl+I` on Windows) to:
+The problem is, some of these Akamai servers, or **edge nodes**, are not always that close to you, and your ISP may route you to an edge node that isn't that great. SkyCurrent surfaces several nearby edge nodes and lets you manually pick one for one browser, or for your entire computer.
 
-- **Launch a browser routed to that IP** using `--host-resolver-rules="MAP game.granbluefantasy.jp <IP>"`. Supports Vivaldi, Chrome, SRWare Iron, Edge, Brave, and Chromium using your normal profile (prompts to restart the browser if it's already open). Chromium will show an "unsupported command-line flag" banner at the top; that's normal and can be dismissed.
-- **Monitor a PoP live** (`⌘L` / `Ctrl+L`) with warm requests every 1.5s, or retest it 5 times.
-- **Copy the launch flag** or **pin the IP in your hosts file** temporarily. Akamai rotates edge IPs over time, so unpin when you're done or if a route degrades.
+## How to use
 
-You can set your default browser, manage saved custom IPs, toggle launch at login, and optionally hide Chromium's flag warning banner (`--test-type`) in Settings (`⌘,` on macOS, `Ctrl+,` on Windows/Linux).
+When you open SkyCurrent, it will run a scan for edge nodes and measure them against AWS Tokyo servers. You'll be able to see your default DNS-selected edge nodes as **System**, and the best possible edge node will be marked as **Best**.
 
-- **macOS:** Settings lets you run in the menu bar only, both the Dock and menu bar, or the Dock only.
-- **Windows:** Closing the window minimizes to the System Tray (`Quit SkyCurrent` in the tray menu or `Ctrl+Q` to exit).
-- **Linux (GNOME & KDE Plasma):** Automatically adopts Libadwaita styling + GNOME accent colors on GNOME and Breeze styling + `kdeglobals` accent colors on KDE Plasma. Supports native packages and Flatpak browsers, PolicyKit (`pkexec`) for `/etc/hosts`, XDG autostart, and a D-Bus StatusNotifierItem tray on KDE Plasma (and GNOME with AppIndicator).
+Double-click on a row to open the **Inspector pane**, where you can set a DNS override for a specific browser, or add it to your system via the `hosts` file.
 
-## Project layout
+There are a few other features you can explore for yourself, such as:
 
-- `macos/` — Native Swift/SwiftUI app for macOS 26+ using `Network.framework` and Swift Charts.
-- `wails/` — Windows (Fluent 2 / Mica with Win 10 fallback) and Linux (GNOME Libadwaita & KDE Breeze) app built with Go and Wails v2. The UI is in `wails/frontend/`.
-- `scripts/` — Build, lint, install, and release scripts. Built apps go to `build/bin/`.
+- Starring known good servers so you can easily come back to them later
+- Showing a live readout of pings from a server
+- Automatically refreshing the edge server list on a time interval
+- A desktop GUI and a menu bar/tray icon for minimized use
 
-## Building
+## How to download
+
+Visit the [Releases page](https://github.com/jedmund/skycurrent/releases) for the most up-to-date version of the app for your platform. SkyCurrent is built for macOS, Windows, and some Linux desktop environments.
+
+## Q&A
+
+**What browsers are supported?**
+
+- Google Chrome
+- Microsoft Edge
+- Vivaldi
+- SRWare Iron
+- Brave
+- Chromium
+
+**Is there any risk to my account for using this tool?**
+
+No, there should be no risk. SkyCurrent sends small test requests to Granblue Fantasy to measure server response times, but these requests don't include your account or game data.
+
+**There's a banner in my browser after I route my browser via SkyCurrent. How do I turn it off?**
+
+This banner is harmless and is your browser doing its job. Find the **Hide Chromium flag warning banner** in Settings and the banner should go away the next time you launch your browser from SkyCurrent.
+
+## How to build
 
 Build numbers are tracked in `version.json` and incremented automatically by the build scripts (pass `--no-bump` to rebuild without incrementing).
 
@@ -71,12 +91,10 @@ Requires Go, Node.js, Wails v2, `libgtk-3-dev`, and `libwebkit2gtk-4.1-dev` (or 
 ./scripts/install-linux.sh
 ```
 
-## Releases
+## Contributing
 
-Pushing a version tag (`v*`) triggers `.gitlab-ci.yml`, which builds macOS (on the Apple Silicon runner), Windows, and Linux in parallel, uploads binaries + `SHA256SUMS.txt` to the GitLab Generic Package Registry, and publishes a GitLab Release. The same files are then published as a [GitHub release](https://github.com/jedmund/skycurrent/releases).
+Found a bug or have an idea? [Open an issue](https://github.com/jedmund/skycurrent/issues). This repository is a mirror, so please open an issue before working on a pull request. See [CONTRIBUTING.md](CONTRIBUTING.md) for code guidelines.
 
-Development happens on GitLab. The GitHub repository is a mirror of `main` and the version tags.
+## License
 
-```bash
-./scripts/release.sh 1.0.1
-```
+SkyCurrent is available under the [MIT License](LICENSE).

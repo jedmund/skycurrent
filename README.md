@@ -23,7 +23,8 @@ You can set your default browser, manage saved custom IPs, toggle launch at logi
 ## Project layout
 
 - `macos/` — Native Swift/SwiftUI app for macOS 26+ using `Network.framework` and Swift Charts.
-- Root Go code + `frontend/` — Windows (Fluent 2 / Mica with Win 10 fallback) and Linux (GNOME Libadwaita & KDE Breeze) app built with Go and Wails v2.
+- `wails/` — Windows (Fluent 2 / Mica with Win 10 fallback) and Linux (GNOME Libadwaita & KDE Breeze) app built with Go and Wails v2. The UI is in `wails/frontend/`.
+- `scripts/` — Build, lint, install, and release scripts. Built apps go to `build/bin/`.
 
 ## Building
 
@@ -54,7 +55,7 @@ Requires Go, Node.js, and Wails v2:
 ./scripts/build-windows.sh
 # outputs build/bin/SkyCurrent.exe
 
-go test ./...
+cd wails && go test ./...
 ```
 
 ### Linux (GNOME & KDE Plasma)

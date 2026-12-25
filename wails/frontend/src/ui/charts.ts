@@ -1,4 +1,4 @@
-import type { LiveSample } from './types';
+import type { LiveSample } from '../lib/types';
 
 export function renderStaticChart(samples: number[], baselineMs: number, isFast: boolean): string {
   if (!samples || samples.length === 0) {

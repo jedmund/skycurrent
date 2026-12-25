@@ -22,7 +22,7 @@ if git rev-parse "$TAG" >/dev/null 2>&1; then
   TAG="v${APP_VERSION}-build.${APP_BUILD}"
 fi
 
-git add version.json wails.json
+git add version.json wails/wails.json
 git commit -m "Release ${TAG} (build ${APP_BUILD})"
 git tag -a "$TAG" -m "SkyCurrent ${TAG} (build ${APP_BUILD})"
 git push origin main "$TAG"

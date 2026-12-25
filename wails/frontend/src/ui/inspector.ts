@@ -1,7 +1,7 @@
-import type { main } from '../wailsjs/go/models';
+import type { main } from '../../wailsjs/go/models';
 import { renderLiveSparkline, renderStaticChart } from './charts';
 import { ICONS, getBrowserIconUrl } from './icons';
-import { escapeHtml, fmtDelta, fmtMs, latencyClass, subnetPrefix } from './ranking';
+import { escapeHtml, fmtDelta, fmtMs, latencyClass, subnetPrefix } from '../lib/ranking';
 import {
   activeBrowsersForIP,
   getBestResult,
@@ -10,8 +10,8 @@ import {
   getSelectedResult,
   isFavoriteIP,
   state,
-} from './state';
-import { RESOLVER_IPS } from './types';
+} from '../lib/state';
+import { RESOLVER_IPS } from '../lib/types';
 
 export interface InspectorActions {
   onToggleFavorite: (ip: string) => void;

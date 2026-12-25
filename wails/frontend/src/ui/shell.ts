@@ -1,7 +1,7 @@
 import { closeContextMenu } from './contextMenu';
 import { ICONS } from './icons';
-import { getSelectedResult, getVisibleResults, state } from './state';
-import type { FilterMode } from './types';
+import { getSelectedResult, getVisibleResults, state } from '../lib/state';
+import type { FilterMode } from '../lib/types';
 
 export interface ShellActions {
   onTriggerScan: () => void;

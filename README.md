@@ -44,7 +44,7 @@ No, there should be no risk. SkyCurrent sends small test requests to Granblue Fa
 
 **There's a banner in my browser after I route my browser via SkyCurrent. How do I turn it off?**
 
-This banner is harmless and is your browser doing its job. You can disable the banner in SkyCurrent's settings. Go to **Browser** -> **Hide Chromium flag warning banner** and it should go away the next time you launch your browser from SkyCurrent.
+This banner is harmless and is your browser doing its job. Find the **Hide Chromium flag warning banner** in Settings and the banner should go away the next time you launch your browser from SkyCurrent.
 
 ## How to build
 

@@ -158,6 +158,14 @@ struct SkyCurrentTests {
         #expect(results.map(\.originTtfbMs) == [121, 130])
     }
 
+    @Test("A scan shows a node that went down")
+    func replaceShowsFailure() {
+        var results = [sampleResult(ip: "23.10.1.1", originMs: 115)]
+        results.replace(sampleResult(ip: "23.10.1.1", originMs: 0, error: "Timed out"))
+        results.replace(sampleResult(ip: "23.10.1.2", originMs: 130))
+        #expect(results.map(\.error) == ["Timed out", nil])
+    }
+
     @Test("Math helpers compute median and round to tenths")
     func mathHelpers() {
         #expect(ProbeEngine.medianValue([30, 10, 20]) == 20)

@@ -189,7 +189,16 @@ struct ProbeResult: Identifiable, Sendable, Equatable {
 }
 
 extension [ProbeResult] {
-    /// Adds or replaces a node's result. A failed test doesn't replace an earlier good one.
+    /// Adds or replaces a node's result, including with a failure. For scans, so a node that went down shows it.
+    mutating func replace(_ result: ProbeResult) {
+        if let idx = firstIndex(where: { $0.ip == result.ip }) {
+            self[idx] = result
+        } else {
+            append(result)
+        }
+    }
+
+    /// Adds or replaces a node's result. A failed re-test doesn't replace an earlier good one.
     mutating func merge(_ result: ProbeResult) {
         guard let idx = firstIndex(where: { $0.ip == result.ip }) else {
             append(result)

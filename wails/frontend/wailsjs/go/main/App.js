@@ -46,8 +46,8 @@ export function RetestIP(arg1, arg2, arg3) {
   return window['go']['main']['App']['RetestIP'](arg1, arg2, arg3);
 }
 
-export function RunScan() {
-  return window['go']['main']['App']['RunScan']();
+export function RunScan(arg1) {
+  return window['go']['main']['App']['RunScan'](arg1);
 }
 
 export function SetAutoRefreshInterval(arg1) {

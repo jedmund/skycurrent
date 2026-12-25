@@ -24,7 +24,7 @@ import { main } from '../wailsjs/go/models';
 import { ClipboardSetText, EventsOn } from '../wailsjs/runtime/runtime';
 import { renderCustomDialog, renderSettingsDialog, type SettingsActions } from './ui/dialogs';
 import { renderInspector, type InspectorActions } from './ui/inspector';
-import { fmtMs, mergeResult } from './lib/ranking';
+import { fmtMs, mergeResult, replaceResult } from './lib/ranking';
 import { mountShell } from './ui/shell';
 import {
   activeBrowsersForIP,
@@ -317,21 +317,19 @@ async function triggerScan() {
     state.liveSamples = [];
   }
   state.scanning = true;
-  state.results = [];
-  state.userPickedIP = false;
-  state.selectedIP = null;
   state.progress = { phase: 'discover', completed: 0, total: 0, message: 'Discovering Akamai nodes…' };
   setStatus('Measuring AWS Tokyo baseline and discovering Akamai nodes…');
   renderAll();
 
   try {
-    const summary = await RunScan();
+    const summary = await RunScan(state.userPickedIP ? (state.selectedIP ?? '') : '');
     state.baseline = summary.baseline;
     state.results = summary.results ?? [];
     if (state.env) state.env.pinnedIp = summary.pinnedIp;
     state.scannedAt = summary.scannedAt;
     const best = getBestResult();
     if (!state.userPickedIP || !state.selectedIP || !state.results.some((r) => r.ip === state.selectedIP)) {
+      state.userPickedIP = false;
       state.selectedIP = best?.ip ?? state.results[0]?.ip ?? null;
     }
     state.statusText = '';
@@ -356,8 +354,6 @@ async function handleRetest(sel: main.ProbeResult) {
 
   try {
     const updated = await RetestIP(sel.ip, sel.sources ?? [], sel.isCurrent);
-    // A scan that started in the meantime has its own results.
-    if (state.scanning) return;
     state.results = mergeResult(state.results, updated);
     setStatus(
       updated.error
@@ -552,7 +548,7 @@ async function bootstrap() {
   });
 
   EventsOn('scan:result', (res: main.ProbeResult) => {
-    state.results = mergeResult(state.results, res);
+    state.results = replaceResult(state.results, res);
     if (!state.userPickedIP) {
       const best = getBestResult();
       state.selectedIP = best?.ip ?? state.results[0]?.ip ?? null;

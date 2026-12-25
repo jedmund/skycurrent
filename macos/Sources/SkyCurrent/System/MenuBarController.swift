@@ -371,8 +371,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
 
     @objc private func handleInspectAction(_ sender: NSMenuItem) {
         guard let ip = sender.representedObject as? String else { return }
-        store.userPickedIP = true
-        store.selectedIP = ip
+        store.selectNode(ip)
         store.isInspectorPresented = true
         store.openMainWindow()
     }

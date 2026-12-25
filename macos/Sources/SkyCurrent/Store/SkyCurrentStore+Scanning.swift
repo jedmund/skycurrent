@@ -30,6 +30,28 @@ extension SkyCurrentStore {
         }
     }
 
+    // MARK: - Selection & Results
+
+    func selectNode(_ ip: String) {
+        userPickedIP = true
+        selectedIP = ip
+    }
+
+    func upsertResult(_ res: ProbeResult, fromScan: Bool = false) {
+        var copy = res
+        copy.isPinned = (copy.ip == pinnedIP)
+        copy.isFavorite = isFavorite(copy.ip)
+        if let loc = locationCache[copy.ip], !loc.isEmpty {
+            copy.location = loc
+        }
+        testedIPs.insert(copy.ip)
+        if fromScan {
+            results.replace(copy)
+        } else {
+            results.merge(copy)
+        }
+    }
+
     // MARK: - Discovery & Probing
 
     func startScan() {
@@ -37,9 +59,7 @@ extension SkyCurrentStore {
         scanTask?.cancel()
 
         isScanning = true
-        results = []
-        selectedIP = nil
-        userPickedIP = false
+        testedIPs = []
         scanCompleted = 0
         scanTotal = 0
         scanPhaseMessage = "Measuring AWS Tokyo baseline and discovering Akamai nodes…"
@@ -54,13 +74,15 @@ extension SkyCurrentStore {
         let activeIPs = Array(Set(activeBrowserRoutes.values.map(\.ip)))
         let customSnapshot = customIPs
         let favoriteSnapshot = favoriteIPs
+        let picked = userPickedIP ? selectedResult : nil
 
         scanTask = Task {
             await performScan(
                 pinnedIP: pinned,
                 customIPs: customSnapshot,
                 activeBrowserIPs: activeIPs,
-                favoriteIPs: favoriteSnapshot
+                favoriteIPs: favoriteSnapshot,
+                picked: picked
             )
         }
     }
@@ -69,7 +91,8 @@ extension SkyCurrentStore {
         pinnedIP: String?,
         customIPs: [String],
         activeBrowserIPs: [String],
-        favoriteIPs: [String]
+        favoriteIPs: [String],
+        picked: ProbeResult?
     ) async {
         async let baselineTask = ProbeEngine.probeAWSBaseline()
         async let discoveryTask = ProbeEngine.discoverCandidates(
@@ -79,8 +102,25 @@ extension SkyCurrentStore {
             favoriteIPs: favoriteIPs
         )
 
-        let (baseRes, (candidates, _)) = await (baselineTask, discoveryTask)
+        var (baseRes, (candidates, _)) = await (baselineTask, discoveryTask)
         if Task.isCancelled { return }
+
+        guard !candidates.isEmpty else {
+            isScanning = false
+            reconcileHealthMonitor()
+            reconcileAutoRefreshTimer()
+            setStatus("Scan failed: no nodes found", isError: true, autoResetSeconds: 4.5)
+            return
+        }
+        // DNS returns different nodes each time, so keep testing the one the user is looking at.
+        if let picked, !candidates.contains(where: { $0.ip == picked.ip }) {
+            candidates.append(EdgeCandidate(
+                ip: picked.ip,
+                sources: picked.sources,
+                isCurrent: false,
+                isPinned: picked.ip == pinnedIP
+            ))
+        }
 
         baseline = baseRes
         scanTotal = candidates.count
@@ -91,9 +131,11 @@ extension SkyCurrentStore {
         await benchmarkCandidates(candidates, baselineMs: baseRes.ttfbMs)
         if Task.isCancelled { return }
 
+        results.removeAll { !testedIPs.contains($0.ip) }
         isScanning = false
         scannedAtText = Date().formatted(date: .omitted, time: .standard)
-        if !userPickedIP {
+        if !userPickedIP || selectedResult == nil {
+            userPickedIP = false
             selectedIP = bestResult?.ip ?? results.first?.ip
         }
         evaluateScannedRouteHealth()
@@ -116,7 +158,7 @@ extension SkyCurrentStore {
 
             for await res in group {
                 if Task.isCancelled { break }
-                upsertResult(res)
+                upsertResult(res, fromScan: true)
                 scanCompleted += 1
                 scanPhaseMessage = "Tested \(scanCompleted) of \(scanTotal) nodes…"
                 setStatus(scanPhaseMessage)
@@ -142,9 +184,7 @@ extension SkyCurrentStore {
         async let node = ProbeEngine.probeEdgeIP(candidate: candidate, baselineMs: baseline?.ttfbMs ?? 0)
         let (freshBaseline, result) = await (tokyo, node)
 
-        // A scan that started in the meantime has its own results.
-        guard !isScanning else { return result }
-        if freshBaseline.error == nil, freshBaseline.ttfbMs > 0 {
+        if !isScanning, freshBaseline.error == nil, freshBaseline.ttfbMs > 0 {
             baseline = freshBaseline
         }
         upsertResult(result)
@@ -166,7 +206,6 @@ extension SkyCurrentStore {
         Task {
             let updated = await self.testNode(cand)
             self.retestingIP = nil
-            if self.isScanning { return }
             if let err = updated.error {
                 self.setStatus("Re-test failed for \(updated.ip): \(err)", isError: true, autoResetSeconds: 4.5)
             } else {
@@ -204,8 +243,7 @@ extension SkyCurrentStore {
         Task {
             self.fetchLocationsInBackground(for: [trimmed])
             let res = await self.testNode(cand)
-            self.userPickedIP = true
-            self.selectedIP = res.ip
+            self.selectNode(res.ip)
             self.isProbingCustomIP = false
             self.customIPInput = ""
             self.showCustomIPSheet = false

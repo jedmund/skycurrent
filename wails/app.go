@@ -63,6 +63,7 @@ type App struct {
 	autoRefreshSeconds int
 	baselineMs         float64
 	lastResults        []ProbeResult
+	midScanResults     []ProbeResult // nodes tested by hand while a scan runs
 	cachedBrowsers     []BrowserInfo
 	locationCache      map[string]string
 	routeAlert         *RouteHealthAlert

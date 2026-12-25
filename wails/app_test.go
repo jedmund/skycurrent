@@ -39,6 +39,22 @@ func TestMergeResultKeepsGoodResult(t *testing.T) {
 	}
 }
 
+func TestKeepCandidate(t *testing.T) {
+	found := []Candidate{{IP: "23.1.1.1", Sources: []string{"Quad9"}}}
+	keep := &Candidate{IP: "23.1.1.2", Sources: []string{"Level3"}}
+
+	if got := keepCandidate(found, nil, ""); len(got) != 1 {
+		t.Fatalf("nothing selected: got %v", got)
+	}
+	if got := keepCandidate(found, &found[0], ""); len(got) != 1 {
+		t.Fatalf("already found: got %v", got)
+	}
+	got := keepCandidate(found, keep, "23.1.1.2")
+	if len(got) != 2 || got[1].IP != "23.1.1.2" || !got[1].IsPinned || got[1].Sources[0] != "Level3" {
+		t.Fatalf("selected node not kept: got %v", got)
+	}
+}
+
 func TestSelectTrayTopNodesPreservesPinnedFavoritesAndActive(t *testing.T) {
 	results := []ProbeResult{
 		{IP: "23.10.1.1", OriginTTFBMs: 115},

@@ -41,7 +41,6 @@ export interface AppState {
   scannedAt: string;
   statusText: string;
   statusTone: 'neutral' | 'good' | 'bad';
-  moreMenuOpen: boolean;
   launchMenuOpen: boolean;
   settingsOpen: boolean;
   customDialogOpen: boolean;
@@ -117,7 +116,6 @@ export const state: AppState = {
   scannedAt: '',
   statusText: 'Ready',
   statusTone: 'neutral',
-  moreMenuOpen: false,
   launchMenuOpen: false,
   settingsOpen: false,
   customDialogOpen: false,

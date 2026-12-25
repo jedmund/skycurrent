@@ -1379,10 +1379,6 @@ table.fluent-table {
   transition: background-color 90ms ease;
 }
 
-.launch-main-btn.solo {
-  border-radius: var(--radius-control);
-}
-
 .launch-main-btn:hover:not(:disabled) {
   background: var(--accent-hover);
 }
@@ -1397,10 +1393,6 @@ table.fluent-table {
   border: 1px solid var(--stroke-control);
   border-right: none;
   cursor: default;
-}
-
-.launch-main-btn.solo:disabled {
-  border-right: 1px solid var(--stroke-control);
 }
 
 .launch-main-btn:disabled img {
@@ -1462,11 +1454,6 @@ table.fluent-table {
 
 .fluent-flyout.open {
   display: flex;
-}
-
-.fluent-flyout.from-top-right {
-  top: calc(100% + 4px);
-  right: 0;
 }
 
 .fluent-flyout.from-bottom-right {

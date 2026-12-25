@@ -242,7 +242,6 @@ struct ContentView: View {
     private var inspectorToolbarButtons: some View {
         let sel = store.selectedResult
         let isLive = sel.map { store.isLiveActive && store.liveIP == $0.ip } ?? false
-        let isPinned = sel.map { store.pinnedIP == $0.ip } ?? false
 
         Button {
             withAnimation(.snappy) {
@@ -271,41 +270,6 @@ struct ContentView: View {
         }
         .disabled(sel == nil || store.retestingIP != nil || store.isScanning)
         .help("Retest this PoP with 5 warm probes")
-
-        Menu {
-            Button {
-                store.copyLaunchFlag()
-            } label: {
-                Label("Copy Launch Flag", systemImage: "doc.on.doc")
-            }
-            .disabled(sel == nil)
-
-            Divider()
-
-            Button(role: isPinned ? .destructive : nil) {
-                store.togglePinSelected()
-            } label: {
-                Label(
-                    isPinned ? "Remove /etc/hosts Pin" : "Pin to /etc/hosts…",
-                    systemImage: isPinned ? "pin.slash" : "pin"
-                )
-            }
-            .disabled(sel == nil || store.isPinBusy)
-
-            if let sel, store.customIPs.contains(sel.ip) {
-                Divider()
-                Button(role: .destructive) {
-                    store.removeCustomIP(sel.ip)
-                } label: {
-                    Label("Remove Custom IP", systemImage: "trash")
-                }
-            }
-        } label: {
-            Label("More Actions", systemImage: "ellipsis")
-        }
-        .menuIndicator(.hidden)
-        .disabled(sel == nil)
-        .help("Copy flag or pin to /etc/hosts")
     }
 
     // MARK: - Helpers

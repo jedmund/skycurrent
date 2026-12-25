@@ -187,7 +187,6 @@ function renderAll() {
 
 function toggleInspector() {
   state.inspectorOpen = !state.inspectorOpen;
-  state.moreMenuOpen = false;
   state.launchMenuOpen = false;
   renderCommandBar();
   renderInspector(inspectorActions);
@@ -212,7 +211,6 @@ function closeCustomDialog() {
 
 function openSettingsDialog() {
   state.settingsOpen = true;
-  state.moreMenuOpen = false;
   state.launchMenuOpen = false;
   renderSettingsDialog(settingsActions);
 }
@@ -240,7 +238,6 @@ async function selectRow(ip: string, openInspector = false) {
       state.liveIP = null;
     }
   }
-  state.moreMenuOpen = false;
   state.launchMenuOpen = false;
   syncSelectedRow();
   renderInspector(inspectorActions);

@@ -25,7 +25,7 @@ There are a few other features you can explore for yourself, such as:
 
 ## How to download
 
-Visit the [Releases page](https://github.com/jedmund/skycurrent/releases) for the most up-to-date version of the app for your platform. SkyCurrent is built for macOS, Windows, and some Linux desktop environments.
+Visit the [Releases page](https://github.com/jedmund/skycurrent/releases/latest) for the most up-to-date version of the app for your platform. SkyCurrent is built for macOS, Windows, and some Linux desktop environments.
 
 ## Q&A
 

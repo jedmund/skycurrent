@@ -103,7 +103,7 @@ export function renderInspector(actions: InspectorActions) {
       </div>
       <div class="inspector-empty">
         <strong>Select an Akamai edge</strong>
-        <span>Inspect its route to AWS Tokyo, monitor live stability, or launch your browser routed to this PoP.</span>
+        <span>Inspect its route to AWS Tokyo, monitor live stability, or launch your browser routed to this node.</span>
       </div>
     `;
     return;
@@ -311,7 +311,7 @@ export function renderInspector(actions: InspectorActions) {
           id="retest-btn"
           type="button"
           ${isRetesting || state.scanning ? 'disabled' : ''}
-          title="Retest this PoP with 5 warm probes"
+          title="Retest this node with 5 warm probes"
         >
           ${isRetesting ? '<span class="spinner"></span>' : ICONS.refresh}
         </button>

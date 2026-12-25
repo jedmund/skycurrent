@@ -18,21 +18,21 @@ import (
 )
 
 const (
-	sniPath          = dbus.ObjectPath("/StatusNotifierItem")
-	sniInterface     = "org.kde.StatusNotifierItem"
-	sniWatcherBus    = "org.kde.StatusNotifierWatcher"
-	sniWatcherPath   = dbus.ObjectPath("/StatusNotifierWatcher")
-	sniWatcherIface  = "org.kde.StatusNotifierWatcher"
-	dbusMenuPath     = dbus.ObjectPath("/MenuBar")
-	dbusMenuIface    = "com.canonical.dbusmenu"
-	linuxTrayMaxPoPs = 12
-	linuxTrayMaxClr  = 8
+	sniPath           = dbus.ObjectPath("/StatusNotifierItem")
+	sniInterface      = "org.kde.StatusNotifierItem"
+	sniWatcherBus     = "org.kde.StatusNotifierWatcher"
+	sniWatcherPath    = dbus.ObjectPath("/StatusNotifierWatcher")
+	sniWatcherIface   = "org.kde.StatusNotifierWatcher"
+	dbusMenuPath      = dbus.ObjectPath("/MenuBar")
+	dbusMenuIface     = "com.canonical.dbusmenu"
+	linuxTrayMaxNodes = 12
+	linuxTrayMaxClr   = 8
 
 	linuxCmdOpen      int32 = 1001
 	linuxCmdScan      int32 = 1002
 	linuxCmdUnpin     int32 = 1003
 	linuxCmdQuit      int32 = 1004
-	linuxCmdPopBase   int32 = 2000
+	linuxCmdNodeBase  int32 = 2000
 	linuxCmdClearBase int32 = 3000
 )
 
@@ -62,7 +62,7 @@ type linuxTray struct {
 	sniProps     *prop.Properties
 	menuProps    *prop.Properties
 	menuRevision uint32
-	menuPoPIPs   []string
+	menuNodeIPs  []string
 	menuClearIDs []string
 	active       bool
 	tooltip      string
@@ -398,7 +398,7 @@ func (t *linuxTray) buildMenuRoot() (uint32, dbusMenuItem) {
 
 	header := "SkyCurrent"
 	if snap.Scanning {
-		header = "SkyCurrent — Scanning Akamai PoPs..."
+		header = "SkyCurrent — Scanning Akamai nodes..."
 	} else if snap.BaselineMs > 0 {
 		header = fmt.Sprintf("SkyCurrent — AWS Tokyo %.1f ms", snap.BaselineMs)
 	}
@@ -411,44 +411,44 @@ func (t *linuxTray) buildMenuRoot() (uint32, dbusMenuItem) {
 	}
 
 	addLabel(linuxCmdOpen, "Open SkyCurrent", true)
-	addLabel(linuxCmdScan, "Scan Akamai PoPs", !snap.Scanning)
+	addLabel(linuxCmdScan, "Scan Akamai Nodes", !snap.Scanning)
 
-	var popIPs []string
-	if len(snap.TopPoPs) > 0 {
+	var nodeIPs []string
+	if len(snap.TopNodes) > 0 {
 		addSep()
 		if snap.DefaultBrowserName != "" {
 			nextInfoID++
 			addLabel(nextInfoID, fmt.Sprintf("Launch %s routed to:", snap.DefaultBrowserName), false)
 		}
-		for i, pop := range snap.TopPoPs {
-			if i >= linuxTrayMaxPoPs {
+		for i, node := range snap.TopNodes {
+			if i >= linuxTrayMaxNodes {
 				break
 			}
-			popIPs = append(popIPs, pop.IP)
+			nodeIPs = append(nodeIPs, node.IP)
 			var tags []string
-			if pop.IP == snap.PinnedIP {
+			if node.IP == snap.PinnedIP {
 				tags = append(tags, "Pinned")
-			} else if snap.FavoriteIPs[pop.IP] {
+			} else if snap.FavoriteIPs[node.IP] {
 				tags = append(tags, "★")
-			} else if pop.IP == snap.BestIP {
+			} else if node.IP == snap.BestIP {
 				tags = append(tags, "Best")
-			} else if pop.IsCurrent {
+			} else if node.IsCurrent {
 				tags = append(tags, "System")
 			}
 			locPart := ""
-			if pop.Location != "" {
-				locPart = " · " + pop.Location
+			if node.Location != "" {
+				locPart = " · " + node.Location
 			}
 			var label string
-			if pop.Error != "" {
-				label = fmt.Sprintf("%s%s (error)", pop.IP, locPart)
+			if node.Error != "" {
+				label = fmt.Sprintf("%s%s (error)", node.IP, locPart)
 			} else {
-				label = fmt.Sprintf("%s%s (%.1f ms)", pop.IP, locPart, pop.OriginTTFBMs)
+				label = fmt.Sprintf("%s%s (%.1f ms)", node.IP, locPart, node.OriginTTFBMs)
 			}
 			if len(tags) > 0 {
 				label += " [" + strings.Join(tags, ", ") + "]"
 			}
-			addLabel(linuxCmdPopBase+int32(i), label, true)
+			addLabel(linuxCmdNodeBase+int32(i), label, true)
 		}
 	}
 
@@ -471,7 +471,7 @@ func (t *linuxTray) buildMenuRoot() (uint32, dbusMenuItem) {
 	addLabel(linuxCmdQuit, "Quit SkyCurrent", true)
 
 	t.mu.Lock()
-	t.menuPoPIPs = popIPs
+	t.menuNodeIPs = nodeIPs
 	t.menuClearIDs = clearIDs
 	t.menuRevision++
 	rev := t.menuRevision
@@ -501,12 +501,12 @@ func (t *linuxTray) handleMenuClick(id int32) {
 		}()
 	case id == linuxCmdQuit:
 		t.app.QuitApp()
-	case id >= linuxCmdPopBase && id < linuxCmdPopBase+linuxTrayMaxPoPs:
-		idx := int(id - linuxCmdPopBase)
+	case id >= linuxCmdNodeBase && id < linuxCmdNodeBase+linuxTrayMaxNodes:
+		idx := int(id - linuxCmdNodeBase)
 		t.mu.Lock()
 		var ip string
-		if idx >= 0 && idx < len(t.menuPoPIPs) {
-			ip = t.menuPoPIPs[idx]
+		if idx >= 0 && idx < len(t.menuNodeIPs) {
+			ip = t.menuNodeIPs[idx]
 		}
 		t.mu.Unlock()
 		if ip != "" {

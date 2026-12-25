@@ -24,7 +24,7 @@ func quitBrowserGracefully(_ BrowserInfo) error {
 	return nil
 }
 
-func launchBrowserWithPoP(_ BrowserInfo, _ string, _ bool) error {
+func launchBrowserWithNode(_ BrowserInfo, _ string, _ bool) error {
 	return fmt.Errorf("direct browser launch is supported on macOS, Windows, and Linux")
 }
 

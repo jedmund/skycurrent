@@ -39,7 +39,7 @@ private struct GeneralSettingsTab: View {
                 }
                 .pickerStyle(.menu)
 
-                Picker("Auto-Refresh PoPs", selection: $store.autoRefreshInterval) {
+                Picker("Auto-Refresh Nodes", selection: $store.autoRefreshInterval) {
                     ForEach(AutoRefreshInterval.allCases) { interval in
                         Text(interval.title).tag(interval)
                     }
@@ -99,7 +99,7 @@ private struct GeneralSettingsTab: View {
         case .menuBarOnly:
             return "Runs quietly in the menu bar without a Dock icon. Open the full window anytime from the menu bar."
         case .dockAndMenuBar:
-            return "Shows in both the Dock and the menu bar for quick PoP switching."
+            return "Shows in both the Dock and the menu bar for quick node switching."
         case .dockOnly:
             return "Shows only in the Dock with no menu bar icon."
         }
@@ -193,7 +193,7 @@ private struct EdgesSettingsTab: View {
 
             Section("Favorites") {
                 if store.favoriteIPs.isEmpty {
-                    Text("No favorite edge nodes. Click the star next to any PoP to keep it in the list.")
+                    Text("No favorite edge nodes. Click the star next to any node to keep it in the list.")
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(store.favoriteIPs, id: \.self) { ip in

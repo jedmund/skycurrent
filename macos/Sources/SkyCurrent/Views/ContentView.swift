@@ -105,13 +105,13 @@ struct ContentView: View {
                         VStack(spacing: 10) {
                             ProgressView()
                                 .controlSize(.regular)
-                            Text(store.scanPhaseMessage.isEmpty ? "Discovering Akamai PoPs…" : store.scanPhaseMessage)
+                            Text(store.scanPhaseMessage.isEmpty ? "Discovering Akamai nodes…" : store.scanPhaseMessage)
                                 .font(.callout)
                                 .foregroundStyle(.secondary)
                         }
                     } else {
                         ContentUnavailableView(
-                            "No Akamai PoPs Scanned",
+                            "No Akamai Nodes Scanned",
                             systemImage: "waveform.path.ecg",
                             description: Text("Click Scan to compare Akamai edge routes to AWS Japan.")
                         )
@@ -160,7 +160,7 @@ struct ContentView: View {
                                 .controlSize(.small)
                                 .frame(width: 16, height: 16)
                         } else {
-                            Label("Scan PoPs", systemImage: "arrow.trianglehead.2.clockwise.rotate.90")
+                            Label("Scan Nodes", systemImage: "arrow.trianglehead.2.clockwise.rotate.90")
                         }
                     }
                     .opacity(store.centerToolbarOpacity)
@@ -231,9 +231,9 @@ struct ContentView: View {
 
     private var scanButtonTooltip: String {
         if let short = store.autoRefreshInterval.shortLabel {
-            return "Scan Akamai PoPs (⌘R) · Auto-refresh every \(short) · Right-click to change"
+            return "Scan Akamai nodes (⌘R) · Auto-refresh every \(short) · Right-click to change"
         }
-        return "Scan Akamai PoPs (⌘R) · Right-click for auto-refresh"
+        return "Scan Akamai nodes (⌘R) · Right-click for auto-refresh"
     }
 
     // MARK: - Inspector Built-in Toolbar Buttons
@@ -269,7 +269,7 @@ struct ContentView: View {
             }
         }
         .disabled(sel == nil || store.retestingIP != nil || store.isScanning)
-        .help("Retest this PoP with 5 warm probes")
+        .help("Retest this node with 5 warm probes")
     }
 
     // MARK: - Helpers

@@ -35,8 +35,8 @@ export function renderCommandBar() {
     scanBtn.disabled = state.scanning;
     const autoOpt = AUTO_REFRESH_OPTIONS.find((o) => o.seconds === state.autoRefreshSeconds);
     scanBtn.title = autoOpt?.short
-      ? `Scan Akamai PoPs (Ctrl+R) · Auto-refresh every ${autoOpt.short} · Right-click to change`
-      : 'Scan Akamai PoPs (Ctrl+R) · Right-click for auto-refresh';
+      ? `Scan Akamai nodes (Ctrl+R) · Auto-refresh every ${autoOpt.short} · Right-click to change`
+      : 'Scan Akamai nodes (Ctrl+R) · Right-click for auto-refresh';
     scanBtn.innerHTML = state.scanning
       ? `<span class="spinner"></span><span>Scanning</span>`
       : `${ICONS.refresh}<span>Scan</span>`;
@@ -91,7 +91,7 @@ export function renderStatusStrip(actions: StatusStripActions) {
     pill.title = '';
   } else if (state.scanning && !getBestResult()) {
     verdictEl.textContent =
-      state.progress.message || 'Measuring AWS Tokyo baseline and discovering Akamai PoPs…';
+      state.progress.message || 'Measuring AWS Tokyo baseline and discovering Akamai nodes…';
     pill.title = '';
   } else if (mode.startsWith('browser:')) {
     const browserId = mode.slice('browser:'.length);

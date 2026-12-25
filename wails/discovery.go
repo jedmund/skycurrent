@@ -160,7 +160,7 @@ func discoverCandidates(ctx context.Context, pinnedIP string, customIPs []string
 		}()
 	}
 
-	// 3. Regional Akamai PoPs via Google DoH ECS
+	// 3. Regional Akamai nodes via Google DoH ECS
 	for _, region := range regionalECSSubnets {
 		region := region
 		wg.Add(1)

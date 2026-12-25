@@ -67,7 +67,7 @@ enum RouteHealthEvaluator {
                     ip: pinned,
                     severity: .critical,
                     pillText: "Unreachable",
-                    message: "Pinned hosts IP \(pinned) is unreachable — unpin or switch PoP",
+                    message: "Pinned hosts IP \(pinned) is unreachable — unpin or switch node",
                     isHostsPin: true
                 )
             }
@@ -91,7 +91,7 @@ enum RouteHealthEvaluator {
                     ip: route.ip,
                     severity: .critical,
                     pillText: "Unreachable",
-                    message: "\(route.name)'s PoP (\(route.ip)) stopped responding",
+                    message: "\(route.name)'s node (\(route.ip)) stopped responding",
                     isHostsPin: false
                 )
             }

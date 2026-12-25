@@ -79,7 +79,7 @@ type traySnapshot struct {
 	PinnedIP           string
 	FavoriteIPs        map[string]bool
 	DefaultBrowserName string
-	TopPoPs            []ProbeResult
+	TopNodes           []ProbeResult
 	ActiveRoutes       []ActiveBrowserRoute
 	RouteAlert         *RouteHealthAlert
 }
@@ -190,7 +190,7 @@ func (a *App) getTraySnapshot() traySnapshot {
 		activeIPSet[r.IP] = true
 	}
 
-	bestIP, top := selectTrayTopPoPs(resultsCopy, pinnedIP, favSet, activeIPSet)
+	bestIP, top := selectTrayTopNodes(resultsCopy, pinnedIP, favSet, activeIPSet)
 
 	return traySnapshot{
 		Scanning:           scanning,
@@ -199,7 +199,7 @@ func (a *App) getTraySnapshot() traySnapshot {
 		PinnedIP:           pinnedIP,
 		FavoriteIPs:        favSet,
 		DefaultBrowserName: defaultName,
-		TopPoPs:            top,
+		TopNodes:           top,
 		ActiveRoutes:       routes,
 		RouteAlert:         alertCopy,
 	}
@@ -417,7 +417,7 @@ func (a *App) reconcileAutoRefresh() {
 	}()
 }
 
-func selectTrayTopPoPs(
+func selectTrayTopNodes(
 	results []ProbeResult,
 	pinnedIP string,
 	favSet map[string]bool,

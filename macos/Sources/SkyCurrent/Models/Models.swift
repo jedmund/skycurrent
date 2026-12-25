@@ -10,7 +10,7 @@ enum SkyCurrentConfig {
 }
 
 enum FilterMode: String, CaseIterable, Identifiable {
-    case all = "All PoPs"
+    case all = "All Nodes"
     case clusters = "Best per /24"
 
     var id: String { rawValue }

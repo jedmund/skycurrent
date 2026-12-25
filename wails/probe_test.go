@@ -59,7 +59,7 @@ func TestLiveDiscoveryAndBaseline(t *testing.T) {
 	if len(cands) == 0 {
 		t.Fatalf("expected at least one discovered Akamai edge candidate")
 	}
-	t.Logf("AWS Tokyo baseline: %.1f ms (TCP %.1f ms), discovered %d unique PoPs (current: %v)",
+	t.Logf("AWS Tokyo baseline: %.1f ms (TCP %.1f ms), discovered %d unique nodes (current: %v)",
 		baseline.TTFBMs, baseline.TCPMs, len(cands), currentIPs)
 
 	res := probeEdgeIP(ctx, cands[0], baseline.TTFBMs, 2)

@@ -24,7 +24,7 @@ func TestSortProbeResults(t *testing.T) {
 	}
 }
 
-func TestSelectTrayTopPoPsPreservesPinnedFavoritesAndActive(t *testing.T) {
+func TestSelectTrayTopNodesPreservesPinnedFavoritesAndActive(t *testing.T) {
 	results := []ProbeResult{
 		{IP: "23.10.1.1", OriginTTFBMs: 115},
 		{IP: "23.10.1.2", OriginTTFBMs: 118}, // same /24 as .1, favorited
@@ -37,7 +37,7 @@ func TestSelectTrayTopPoPsPreservesPinnedFavoritesAndActive(t *testing.T) {
 		{IP: "23.10.8.1", Error: "Timed out"}, // failed, pinned
 	}
 
-	bestIP, top := selectTrayTopPoPs(
+	bestIP, top := selectTrayTopNodes(
 		results,
 		"23.10.8.1",
 		map[string]bool{"23.10.1.2": true},
@@ -54,7 +54,7 @@ func TestSelectTrayTopPoPsPreservesPinnedFavoritesAndActive(t *testing.T) {
 	}
 	for _, mustKeep := range []string{"23.10.1.1", "23.10.1.2", "23.10.7.1", "23.10.8.1"} {
 		if !gotSet[mustKeep] {
-			t.Fatalf("expected %s to be included in tray PoPs, got %v", mustKeep, top)
+			t.Fatalf("expected %s to be included in tray nodes, got %v", mustKeep, top)
 		}
 	}
 }

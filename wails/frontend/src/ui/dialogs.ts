@@ -90,7 +90,7 @@ export function renderSettingsDialog(actions: SettingsActions) {
             .join('')}
         </div>
       `
-      : `<div class="settings-empty">No browsers are currently running with a SkyCurrent PoP override.</div>`;
+      : `<div class="settings-empty">No browsers are currently running with a SkyCurrent node override.</div>`;
 
   const favoritesHtml = `
     <div class="dialog-section">
@@ -121,7 +121,7 @@ export function renderSettingsDialog(actions: SettingsActions) {
                 .join('')}
             </div>
           `
-          : `<div class="settings-empty">No favorite edge nodes. Click the star next to any PoP to keep it in the list.</div>`
+          : `<div class="settings-empty">No favorite edge nodes. Click the star next to any node to keep it in the list.</div>`
       }
     </div>
   `;
@@ -162,7 +162,7 @@ export function renderSettingsDialog(actions: SettingsActions) {
       <div class="dialog-section-label">General</div>
       <div class="fluent-select-row">
         <span class="fluent-toggle-label">
-          <span>Auto-refresh PoPs</span>
+          <span>Auto-refresh nodes</span>
           <span class="fluent-toggle-sub">Automatically rescan Akamai edge nodes on an interval. Right-click Scan to change quickly.</span>
         </span>
         <select class="fluent-select" id="select-auto-refresh">
@@ -197,7 +197,7 @@ export function renderSettingsDialog(actions: SettingsActions) {
     <div class="dialog-section">
       <div class="dialog-section-label">Default Browser</div>
       <div class="settings-browser-list">${browserChoicesHtml}</div>
-      <p class="dialog-desc">Shown on the primary Launch button. Use the dropdown arrow next to Launch to open a PoP in another browser without changing your default.</p>
+      <p class="dialog-desc">Shown on the primary Launch button. Use the dropdown arrow next to Launch to open a node in another browser without changing your default.</p>
       <label class="fluent-toggle-row">
         <span class="fluent-toggle-label">
           <span>Hide Chromium flag warning banner</span>

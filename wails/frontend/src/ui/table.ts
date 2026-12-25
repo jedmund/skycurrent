@@ -43,7 +43,7 @@ export function openAutoRefreshContextMenu(x: number, y: number, actions: TableA
       onSelect: () => actions.onTriggerScan(),
     },
     { type: 'separator' },
-    { type: 'header', label: 'Auto-Refresh PoPs' },
+    { type: 'header', label: 'Auto-Refresh Nodes' },
     ...AUTO_REFRESH_OPTIONS.map((opt) => ({
       label: opt.label,
       checked: state.autoRefreshSeconds === opt.seconds,
@@ -253,7 +253,7 @@ export function renderTable(actions: TableActions) {
       tbody.innerHTML = `
         <tr>
           <td colspan="${cols.length}" style="text-align:center; padding:56px 24px; height:auto; border-bottom:none;">
-            <div style="font-weight:600; color:var(--text-primary); margin-bottom:4px;">No Akamai PoPs scanned yet</div>
+            <div style="font-weight:600; color:var(--text-primary); margin-bottom:4px;">No Akamai nodes scanned yet</div>
             <div class="muted">Click Scan to compare Akamai edge routes to AWS Japan.</div>
           </td>
         </tr>

@@ -325,8 +325,8 @@ async function triggerScan() {
   state.results = [];
   state.userPickedIP = false;
   state.selectedIP = null;
-  state.progress = { phase: 'discover', completed: 0, total: 0, message: 'Discovering Akamai PoPs…' };
-  setStatus('Measuring AWS Tokyo baseline and discovering Akamai PoPs…');
+  state.progress = { phase: 'discover', completed: 0, total: 0, message: 'Discovering Akamai nodes…' };
+  setStatus('Measuring AWS Tokyo baseline and discovering Akamai nodes…');
   renderAll();
 
   try {

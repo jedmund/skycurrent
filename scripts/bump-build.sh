@@ -44,7 +44,7 @@ wails.info.companyName = wails.info.companyName || "Justin Edmund";
 wails.info.productName = wails.info.productName || "SkyCurrent";
 wails.info.productVersion = `${data.version}.${data.build}`;
 wails.info.copyright = wails.info.copyright || "Copyright © 2026 Justin Edmund";
-wails.info.comments = wails.info.comments || "Granblue Fantasy Akamai edge PoP finder";
+wails.info.comments = wails.info.comments || "Granblue Fantasy Akamai edge node finder";
 fs.writeFileSync(wailsPath, JSON.stringify(wails, null, 2) + "\n");
 
 process.stdout.write(`${data.version} ${data.build}\n`);
@@ -70,7 +70,7 @@ info.setdefault("companyName", "Justin Edmund")
 info.setdefault("productName", "SkyCurrent")
 info["productVersion"] = f'{data["version"]}.{data["build"]}'
 info.setdefault("copyright", "Copyright © 2026 Justin Edmund")
-info.setdefault("comments", "Granblue Fantasy Akamai edge PoP finder")
+info.setdefault("comments", "Granblue Fantasy Akamai edge node finder")
 with open(wails_path, "w", encoding="utf-8") as f:
     json.dump(wails, f, indent=2)
     f.write("\n")

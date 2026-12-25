@@ -61,7 +61,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
 
         menu.addItem(.separator())
 
-        // 2. One-click quick launch for the fastest PoP
+        // 2. One-click quick launch for the fastest node
         if let best = store.bestResult, let defBrowser = store.defaultBrowser {
             let quickItem = NSMenuItem(
                 title: String(format: "Launch %@ → %@ (%.1f ms)", defBrowser.name, best.ip, best.originTtfbMs),
@@ -75,21 +75,21 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             menu.addItem(.separator())
         }
 
-        // 3. Top Akamai PoPs (each row has native hover highlight + cascading submenu)
-        let pops = topMenuPoPs()
-        menu.addItem(.sectionHeader(title: "Akamai PoPs"))
+        // 3. Top Akamai nodes (each row has native hover highlight + cascading submenu)
+        let nodes = topMenuNodes()
+        menu.addItem(.sectionHeader(title: "Akamai Nodes"))
 
-        if pops.isEmpty {
+        if nodes.isEmpty {
             let emptyItem = NSMenuItem(
-                title: store.isScanning ? "Benchmarking Akamai PoPs…" : "No PoPs scanned yet",
+                title: store.isScanning ? "Benchmarking Akamai nodes…" : "No nodes scanned yet",
                 action: nil,
                 keyEquivalent: ""
             )
             emptyItem.isEnabled = false
             menu.addItem(emptyItem)
         } else {
-            for pop in pops {
-                menu.addItem(makePoPMenuItem(pop, menuWidth: targetWidth))
+            for node in nodes {
+                menu.addItem(makeNodeMenuItem(node, menuWidth: targetWidth))
             }
         }
 
@@ -101,7 +101,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         menu.addItem(openItem)
 
         let scanItem = NSMenuItem(
-            title: store.isScanning ? "Scanning…" : "Scan Akamai PoPs",
+            title: store.isScanning ? "Scanning…" : "Scan Akamai Nodes",
             action: #selector(handleScan),
             keyEquivalent: "r"
         )
@@ -146,9 +146,9 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         menu.addItem(quitItem)
     }
 
-    // MARK: - PoP Item & Cascading Submenu
+    // MARK: - Node Item & Cascading Submenu
 
-    private func topMenuPoPs() -> [ProbeResult] {
+    private func topMenuNodes() -> [ProbeResult] {
         let sorted = store.results
             .filter { $0.error == nil && $0.originTtfbMs > 0 }
             .sorted { $0.originTtfbMs < $1.originTtfbMs }
@@ -165,7 +165,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             }
             if picked.count >= 6 { break }
         }
-        // Always include pinned, favorite, or active-browser PoPs even if ranked below top 6 or failed
+        // Always include pinned, favorite, or active-browser nodes even if ranked below top 6 or failed
         let pickedIPs = Set(picked.map(\.ip))
         for item in store.results {
             guard !pickedIPs.contains(item.ip) else { continue }
@@ -176,11 +176,11 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         return picked
     }
 
-    private func makePoPMenuItem(_ pop: ProbeResult, menuWidth: CGFloat) -> NSMenuItem {
-        let item = NSMenuItem(title: pop.ip, action: nil, keyEquivalent: "")
-        item.attributedTitle = formattedPoPTitle(pop, width: menuWidth)
+    private func makeNodeMenuItem(_ node: ProbeResult, menuWidth: CGFloat) -> NSMenuItem {
+        let item = NSMenuItem(title: node.ip, action: nil, keyEquivalent: "")
+        item.attributedTitle = formattedNodeTitle(node, width: menuWidth)
 
-        if let activeBrowser = store.activeBrowsers(for: pop.ip).first {
+        if let activeBrowser = store.activeBrowsers(for: node.ip).first {
             item.image = activeBrowser.menuIcon
         }
 
@@ -188,8 +188,8 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         let sub = NSMenu()
         sub.autoenablesItems = false
 
-        if !pop.location.isEmpty {
-            sub.addItem(.sectionHeader(title: pop.location))
+        if !node.location.isEmpty {
+            sub.addItem(.sectionHeader(title: node.location))
         }
 
         if let def = store.defaultBrowser {
@@ -200,7 +200,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             )
             launchDef.target = self
             launchDef.image = def.menuIcon
-            launchDef.representedObject = LaunchPayload(browser: def, ip: pop.ip)
+            launchDef.representedObject = LaunchPayload(browser: def, ip: node.ip)
             sub.addItem(launchDef)
         }
 
@@ -212,7 +212,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             )
             openOther.target = self
             openOther.image = other.menuIcon
-            openOther.representedObject = LaunchPayload(browser: other, ip: pop.ip)
+            openOther.representedObject = LaunchPayload(browser: other, ip: node.ip)
             sub.addItem(openOther)
         }
 
@@ -220,7 +220,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             sub.addItem(.separator())
         }
 
-        let activeHere = store.activeBrowsers(for: pop.ip)
+        let activeHere = store.activeBrowsers(for: node.ip)
         for activeBrowser in activeHere {
             let resetItem = NSMenuItem(
                 title: "Reset \(activeBrowser.name) Override",
@@ -237,12 +237,12 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         }
 
         let favItem = NSMenuItem(
-            title: pop.isFavorite ? "Remove from Favorites" : "Add to Favorites",
+            title: node.isFavorite ? "Remove from Favorites" : "Add to Favorites",
             action: #selector(handleToggleFavoriteAction(_:)),
             keyEquivalent: ""
         )
         favItem.target = self
-        favItem.representedObject = pop.ip
+        favItem.representedObject = node.ip
         sub.addItem(favItem)
 
         let inspectItem = NSMenuItem(
@@ -251,7 +251,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             keyEquivalent: ""
         )
         inspectItem.target = self
-        inspectItem.representedObject = pop.ip
+        inspectItem.representedObject = node.ip
         sub.addItem(inspectItem)
 
         let copyItem = NSMenuItem(
@@ -260,21 +260,21 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             keyEquivalent: ""
         )
         copyItem.target = self
-        copyItem.representedObject = pop.ip
+        copyItem.representedObject = node.ip
         sub.addItem(copyItem)
 
-        let isPinned = store.pinnedIP == pop.ip
+        let isPinned = store.pinnedIP == node.ip
         let pinItem = NSMenuItem(
             title: isPinned ? "Remove /etc/hosts Pin" : "Pin to /etc/hosts…",
             action: #selector(handleTogglePinAction(_:)),
             keyEquivalent: ""
         )
         pinItem.target = self
-        pinItem.representedObject = pop.ip
+        pinItem.representedObject = node.ip
         pinItem.isEnabled = !store.isPinBusy
         sub.addItem(pinItem)
 
-        if store.customIPs.contains(pop.ip) {
+        if store.customIPs.contains(node.ip) {
             sub.addItem(.separator())
             let removeCustom = NSMenuItem(
                 title: "Remove Custom IP",
@@ -282,7 +282,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
                 keyEquivalent: ""
             )
             removeCustom.target = self
-            removeCustom.representedObject = pop.ip
+            removeCustom.representedObject = node.ip
             sub.addItem(removeCustom)
         }
 
@@ -290,7 +290,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         return item
     }
 
-    private func formattedPoPTitle(_ pop: ProbeResult, width: CGFloat) -> NSAttributedString {
+    private func formattedNodeTitle(_ node: ProbeResult, width: CGFloat) -> NSAttributedString {
         let paragraph = NSMutableParagraphStyle()
         let rightStop = NSTextTab(textAlignment: .right, location: width - 48)
         paragraph.tabStops = [rightStop]
@@ -301,26 +301,26 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             .font: NSFont.monospacedSystemFont(ofSize: 12.5, weight: .medium),
             .paragraphStyle: paragraph,
         ]
-        attr.append(NSAttributedString(string: pop.ip, attributes: ipAttrs))
+        attr.append(NSAttributedString(string: node.ip, attributes: ipAttrs))
 
-        let tag: String? = if store.pinnedIP == pop.ip {
+        let tag: String? = if store.pinnedIP == node.ip {
             "  Pinned"
-        } else if pop.isFavorite {
+        } else if node.isFavorite {
             "  ★"
-        } else if store.bestResult?.ip == pop.ip {
+        } else if store.bestResult?.ip == node.ip {
             "  Best"
-        } else if pop.isCurrent {
+        } else if node.isCurrent {
             "  System"
         } else {
             nil
         }
 
         if let tag {
-            let tagColor: NSColor = if store.pinnedIP == pop.ip {
+            let tagColor: NSColor = if store.pinnedIP == node.ip {
                 .systemOrange
-            } else if pop.isFavorite {
+            } else if node.isFavorite {
                 .systemYellow
-            } else if store.bestResult?.ip == pop.ip {
+            } else if store.bestResult?.ip == node.ip {
                 .systemGreen
             } else {
                 .systemBlue
@@ -332,16 +332,16 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             ]))
         }
 
-        let optimal = store.isOptimal(pop)
+        let optimal = store.isOptimal(node)
         let msText: String
         let msColor: NSColor
         let msWeight: NSFont.Weight
-        if pop.error != nil || pop.originTtfbMs <= 0 {
+        if node.error != nil || node.originTtfbMs <= 0 {
             msText = "\tError"
             msColor = .systemRed
             msWeight = .regular
         } else {
-            msText = String(format: "\t%.1f ms", pop.originTtfbMs)
+            msText = String(format: "\t%.1f ms", node.originTtfbMs)
             msColor = optimal ? .systemGreen : .secondaryLabelColor
             msWeight = optimal ? .semibold : .regular
         }
@@ -478,7 +478,7 @@ private struct MenuBarHeaderView: View {
                         .foregroundStyle(windAccentColor)
                 }
             } else if store.isScanning {
-                Text(store.scanTotal > 0 ? "Testing \(store.scanCompleted) of \(store.scanTotal) PoPs…" : "Discovering Akamai PoPs…")
+                Text(store.scanTotal > 0 ? "Testing \(store.scanCompleted) of \(store.scanTotal) nodes…" : "Discovering Akamai nodes…")
                     .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
             }

@@ -80,5 +80,15 @@ Run focused validation for the platforms you touched and report what ran and pas
 - Never pass `--no-verify` or `--no-gpg-sign`.
 - Do not include AI or tool attribution (`Co-Authored-By`, session trailers, etc.) in commits or MR descriptions.
 - Do not commit build outputs (`build/bin/`, `dist/`, `wails/build/bin/`, `wails/frontend/dist/`, `macos/.build/`).
-- Cut releases with `./scripts/release.sh <version>` (pushes a `v*` tag that builds macOS, Windows, and Linux and publishes to GitLab and GitHub via `.gitlab-ci.yml`).
-- `feat`, `fix`, `perf`, and `style` subjects appear in the release notes, so write them for users. Use `refactor`, `chore`, `docs`, `ci`, or `test` for everything else. Preview a tag with `./scripts/release-notes.sh <tag>`.
+- Cut releases with `./scripts/release.sh` (pushes a `v*` tag that builds macOS, Windows, and Linux and publishes to GitLab and GitHub via `.gitlab-ci.yml`).
+- `feat`, `fix`, `perf`, and `style` subjects appear in the release notes, so write them for users. Use `refactor`, `chore`, `docs`, `ci`, or `test` for everything else. Preview the next release with `./scripts/release-notes.sh next HEAD`.
+
+### Versioning
+
+| Bump | When | Command |
+| --- | --- | --- |
+| Patch (1.1.**1**) | Default. Fixes, visual polish, and small changes to existing features | `./scripts/release.sh` |
+| Minor (1.**2**.0) | Users can do something they couldn't before | `./scripts/release.sh minor` |
+| Major (**2**.0.0) | A redesign, or a change that breaks saved settings or drops an OS version | `./scripts/release.sh major` |
+
+A `feat` commit doesn't need a minor release on its own. The build number goes up with every release. When in doubt, use a patch.
